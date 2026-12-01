@@ -5,14 +5,19 @@ momento en que se pidió. El programa de impresión del PC toma los trabajos e i
 resultado (ver la parte de agentes más abajo).
 """
 
+import secrets
 import uuid
+from datetime import timedelta
 
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import Contexto
+from app.core.seguridad import hash_refresh
+from app.modules.auditoria.service import auditar
 from app.modules.configuracion import service as configuracion
-from app.modules.impresion.models import TrabajoImpresion
-from app.shared.errores import Conflicto, NoEncontrado, SinPermiso
+from app.modules.impresion.models import AgenteImpresion, TrabajoImpresion
+from app.shared.errores import Conflicto, NoAutenticado, NoEncontrado, SinPermiso
 from app.shared.escpos import COLUMNAS, Ticket
 from app.shared.fechas import ahora
 
@@ -89,5 +94,118 @@ def reintentar(db: Session, ctx: Contexto, trabajo_id: uuid.UUID) -> TrabajoImpr
         raise Conflicto("NO_FALLIDO", "Solo se reintenta un trabajo que falló.")
     trabajo.estado, trabajo.intentos, trabajo.ultimo_error = "pendiente", 0, None
     trabajo.disponible_desde = ahora()
+    db.flush()
+    return trabajo
+
+
+# --- Programas de impresión (agentes) ------------------------------------------------------
+
+ESPERA_TRAS_ERROR = timedelta(seconds=15)
+TRABAJO_COLGADO = timedelta(seconds=60)
+CONECTADO_SI_CONTACTO = timedelta(seconds=10)
+INTENTOS_MAXIMOS = 3
+
+
+def crear_agente(db: Session, ctx: Contexto, nombre: str) -> tuple[AgenteImpresion, str]:
+    """Devuelve el agente y su token; el token solo se conoce aquí (se guarda su hash)."""
+    token = secrets.token_urlsafe(32)
+    agente = AgenteImpresion(sede_id=ctx.sede_id, nombre=nombre, token_hash=hash_refresh(token))
+    db.add(agente)
+    db.flush()
+    auditar(db, ctx, "crear", "agente_impresion", agente.id, despues={"nombre": nombre})
+    return agente, token
+
+
+def listar_agentes(db: Session, ctx: Contexto) -> list[dict]:
+    limite = ahora() - CONECTADO_SI_CONTACTO
+    return [
+        {
+            "id": a.id,
+            "nombre": a.nombre,
+            "ultimo_contacto": a.ultimo_contacto,
+            "conectado": a.revocado_en is None
+            and a.ultimo_contacto is not None
+            and a.ultimo_contacto > limite,
+            "revocado": a.revocado_en is not None,
+        }
+        for a in db.scalars(
+            select(AgenteImpresion)
+            .where(AgenteImpresion.sede_id == ctx.sede_id)
+            .order_by(AgenteImpresion.creado_en)
+        )
+    ]
+
+
+def revocar_agente(db: Session, ctx: Contexto, agente_id: uuid.UUID) -> None:
+    agente = db.get(AgenteImpresion, agente_id)
+    if agente is None or agente.sede_id != ctx.sede_id:
+        raise NoEncontrado("el programa de impresión", agente_id)
+    if agente.revocado_en is None:
+        agente.revocado_en = ahora()
+        auditar(db, ctx, "revocar", "agente_impresion", agente.id)
+    db.flush()
+
+
+def agente_por_token(db: Session, token: str | None) -> AgenteImpresion:
+    agente = (
+        db.scalar(select(AgenteImpresion).where(AgenteImpresion.token_hash == hash_refresh(token)))
+        if token
+        else None
+    )
+    if agente is None or agente.revocado_en is not None:
+        raise NoAutenticado("El programa de impresión no tiene un token válido.", "AGENTE_INVALIDO")
+    return agente
+
+
+def tomar_siguiente(db: Session, agente: AgenteImpresion) -> TrabajoImpresion | None:
+    """El trabajo más antiguo listo para imprimir; dos consultas a la vez nunca reciben el mismo."""
+    momento = ahora()
+    agente.ultimo_contacto = momento
+    trabajo = db.scalar(
+        select(TrabajoImpresion)
+        .where(
+            TrabajoImpresion.sede_id == agente.sede_id,
+            or_(
+                and_(
+                    TrabajoImpresion.estado == "pendiente",
+                    TrabajoImpresion.disponible_desde <= momento,
+                ),
+                and_(
+                    TrabajoImpresion.estado == "imprimiendo",
+                    TrabajoImpresion.tomado_en < momento - TRABAJO_COLGADO,
+                ),
+            ),
+        )
+        .order_by(TrabajoImpresion.creado_en)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if trabajo is not None:
+        trabajo.estado, trabajo.tomado_en, trabajo.agente_id = "imprimiendo", momento, agente.id
+    db.flush()
+    return trabajo
+
+
+def informar(
+    db: Session, agente: AgenteImpresion, trabajo_id: uuid.UUID, ok: bool, error: str | None
+) -> TrabajoImpresion:
+    agente.ultimo_contacto = ahora()
+    trabajo = db.scalar(
+        select(TrabajoImpresion).where(TrabajoImpresion.id == trabajo_id).with_for_update()
+    )
+    if trabajo is None or trabajo.sede_id != agente.sede_id:
+        raise NoEncontrado("el trabajo de impresión", trabajo_id)
+    if trabajo.estado != "imprimiendo" or trabajo.agente_id != agente.id:
+        raise Conflicto("NO_TOMADO", "Este programa no tiene ese trabajo en impresión.")
+    if ok:
+        trabajo.estado, trabajo.impreso_en = "impreso", ahora()
+    else:
+        trabajo.intentos += 1
+        trabajo.ultimo_error = (error or "Error sin detalle")[:200]
+        if trabajo.intentos >= INTENTOS_MAXIMOS:
+            trabajo.estado = "fallido"
+        else:
+            trabajo.estado = "pendiente"
+            trabajo.disponible_desde = ahora() + ESPERA_TRAS_ERROR
     db.flush()
     return trabajo

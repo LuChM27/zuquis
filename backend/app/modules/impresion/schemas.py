@@ -39,3 +39,33 @@ class TrabajoSalida(BaseModel):
     ultimo_error: str | None
     creado_en: datetime
     impreso_en: datetime | None
+
+
+class AgenteCrear(BaseModel):
+    nombre: str = Field(min_length=2, max_length=60)
+
+
+class AgenteCreado(BaseModel):
+    """El token se muestra una sola vez: después solo se guarda su hash."""
+
+    id: uuid.UUID
+    nombre: str
+    token: str
+
+
+class AgenteSalida(BaseModel):
+    id: uuid.UUID
+    nombre: str
+    ultimo_contacto: datetime | None
+    conectado: bool
+    revocado: bool
+
+
+class TrabajoParaImprimir(BaseModel):
+    id: uuid.UUID
+    contenido_b64: str
+
+
+class Resultado(BaseModel):
+    ok: bool
+    error: str | None = Field(None, max_length=2000)
