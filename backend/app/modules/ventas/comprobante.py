@@ -93,10 +93,4 @@ def html(db: Session, ctx: Contexto, v: VentaSalida, formato: str) -> str:
 <table><tr><td class="fuerte">Cómo pagó</td><td></td></tr>{pagos}</table>
 <p class="leyenda">{LEYENDA}<br>¡Gracias por tu compra!</p>
 """
-    lineas = len(v.items) + sum(len(i.modificadores) + bool(i.nota) for i in v.items)
-    return pagina(
-        formato,
-        cuerpo,
-        alto_estimado_mm=110 + 7 * (lineas + len(v.pagos)),
-        anulado=v.estado == "anulada",
-    )
+    return pagina(formato, cuerpo, anulado=v.estado == "anulada")

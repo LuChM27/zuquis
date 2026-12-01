@@ -93,3 +93,51 @@ def test_resumen_de_cierre_en_pdf(cliente, admin, metodos):
 def test_sin_weasyprint_responde_503(cliente, admin, venta):
     r = cliente.get(f"{API}/ventas/{venta['id']}/comprobante", headers=admin)
     assert (r.status_code, r.json()["codigo"]) == (503, "PDF_NO_DISPONIBLE")
+
+
+def _paginas_y_alto_mm(documento: str) -> tuple[int, float]:
+    from app.shared.pdf import renderizar
+
+    paginas = renderizar(documento).pages
+    return len(paginas), paginas[0].height * 25.4 / 96
+
+
+@solo_con_pdf
+def test_pdf_80mm_una_pagina_sin_blanco(cliente, admin, db, carta, metodos, venta):
+    corta = vender(
+        cliente,
+        admin,
+        {
+            "tipo_servicio": "llevar",
+            "items": [{"producto_id": carta["pastel"]["id"], "cantidad": "1"}],
+            "pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 4500}],
+        },
+    ).json()
+    paginas, alto_corta = _paginas_y_alto_mm(html_de(db, corta, "80mm"))
+    _, alto_mockup = _paginas_y_alto_mm(html_de(db, venta, "80mm"))
+    assert paginas == 1
+    assert alto_corta < alto_mockup
+    # Lo que ocupa una venta de un producto, no una estimación con aire de sobra.
+    assert alto_corta < 120, alto_corta
+
+
+@solo_con_pdf
+def test_pdf_80mm_venta_larga_no_se_corta(cliente, admin, db, carta, metodos):
+    larga = vender(
+        cliente,
+        admin,
+        {
+            "tipo_servicio": "llevar",
+            "items": [
+                {
+                    "producto_id": carta["pastel"]["id"],
+                    "cantidad": "1",
+                    "nota": f"Nota larga número {i} para que el ticket ocupe mucho papel",
+                }
+                for i in range(10)
+            ],
+            "pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 4500 * 10}],
+        },
+    ).json()
+    paginas, _ = _paginas_y_alto_mm(html_de(db, larga, "80mm"))
+    assert paginas == 1
