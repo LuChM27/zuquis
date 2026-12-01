@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from './api'
 
 /** Lo que se imprime en la impresora POS del local (#63). */
@@ -21,6 +21,8 @@ interface OpcionesSeguimiento {
   intervaloMs?: number
   limiteMs?: number
   esperar?: (ms: number) => Promise<void>
+  /** Al cancelarse (la pantalla se cerró) deja de consultar. */
+  senal?: AbortSignal
 }
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -28,10 +30,12 @@ const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 /** Consulta el trabajo hasta que se imprime o falla; si pasa el límite, sigue en cola. */
 export async function seguirTrabajo(
   consultar: () => Promise<TrabajoImpresion>,
-  { intervaloMs = 1500, limiteMs = 30000, esperar = dormir }: OpcionesSeguimiento = {},
-): Promise<TrabajoImpresion | 'en_cola'> {
+  { intervaloMs = 1500, limiteMs = 30000, esperar = dormir, senal }: OpcionesSeguimiento = {},
+): Promise<TrabajoImpresion | 'en_cola' | 'cancelado'> {
   for (let transcurrido = 0; transcurrido < limiteMs; transcurrido += intervaloMs) {
+    if (senal?.aborted) return 'cancelado'
     await esperar(intervaloMs)
+    if (senal?.aborted) return 'cancelado'
     let t: TrabajoImpresion
     try {
       t = await consultar()
@@ -66,10 +70,20 @@ export function useImprimir() {
   const [estado, setEstado] = useState<EstadoImpresion>('libre')
   const [error, setError] = useState<string | null>(null)
   const [ultimo, setUltimo] = useState<string | null>(null)
+  const seguimiento = useRef<AbortController | null>(null)
+
+  // Al cerrar la pantalla se deja de consultar el estado.
+  useEffect(() => () => seguimiento.current?.abort(), [])
 
   const seguir = useCallback(async (id: string) => {
+    seguimiento.current?.abort()
+    const control = new AbortController()
+    seguimiento.current = control
     setEstado('pendiente')
-    const final = await seguirTrabajo(() => api<TrabajoImpresion>(`/impresion/trabajos/${id}`))
+    const final = await seguirTrabajo(() => api<TrabajoImpresion>(`/impresion/trabajos/${id}`), {
+      senal: control.signal,
+    })
+    if (final === 'cancelado') return
     if (final === 'en_cola') setEstado('en_cola')
     else {
       setEstado(final.estado === 'impreso' ? 'impreso' : 'fallido')
@@ -81,6 +95,8 @@ export function useImprimir() {
     async (tipo: TipoImpresion, referenciaId?: string) => {
       setEstado('enviando')
       setError(null)
+      // Reintentar solo aplica al trabajo de este toque, no a uno anterior.
+      setUltimo(null)
       try {
         // Clave nueva por toque: si la red reintenta la misma petición, no sale dos veces.
         const t = await api<TrabajoImpresion>('/impresion/trabajos', {

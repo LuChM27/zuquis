@@ -130,7 +130,8 @@ function DetalleSesion({ id }: { id: string }) {
       {s.estado === 'cerrada' && (
         <BotonImprimir
           key={s.id}
-          className="mt-5 [&>button:first-child]:w-full"
+          className="mt-5"
+          anchoCompleto
           tipo="cierre"
           referenciaId={s.id}
           etiqueta="Reimprimir resumen"

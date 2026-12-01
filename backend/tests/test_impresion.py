@@ -132,3 +132,46 @@ def test_config_impresora_valida(cliente, admin):
         "imprimir_al_cobrar": False,
         "tabla_caracteres": 19,
     }
+
+
+def test_cierre_ajeno_no_se_consulta_ni_reintenta(cliente, admin, crear_usuario, login, metodos):
+    """Un cajero no ve, ni reimprime, el cierre de una caja que no fue suya."""
+    cliente.post(
+        f"{API}/caja/cerrar",
+        headers=admin,
+        json={"contado": [{"metodo_pago_id": metodos["Efectivo"], "contado": 100000}]},
+    )
+    sesion = cliente.get(f"{API}/caja/sesiones", headers=admin).json()["items"][0]
+    trabajo = encolar(cliente, admin, "cierre", sesion["id"]).json()
+    otro = login(crear_usuario("cajero"))
+    assert cliente.get(f"{API}/impresion/trabajos/{trabajo['id']}", headers=otro).status_code == 404
+    url = f"{API}/impresion/trabajos/{trabajo['id']}/reintentar"
+    assert cliente.post(url, headers=otro).status_code == 404
+
+
+def test_comprobante_se_consulta_con_permiso_de_ventas(cliente, admin, crear_usuario, login, venta):
+    trabajo = encolar(cliente, admin, "comprobante", venta["id"]).json()
+    cajero = login(crear_usuario("cajero"))
+    assert (
+        cliente.get(f"{API}/impresion/trabajos/{trabajo['id']}", headers=cajero).status_code == 200
+    )
+
+
+def test_purga_quita_el_contenido_de_lo_impreso_hace_un_mes(cliente, admin, db, venta):
+    from datetime import timedelta
+
+    from app.modules.impresion.service import purgar_contenido_viejo
+    from app.shared.fechas import ahora
+
+    viejo = encolar(cliente, admin, "comprobante", venta["id"]).json()
+    nuevo = encolar(cliente, admin, "comprobante", venta["id"]).json()
+    for t, dias in ((viejo, 31), (nuevo, 1)):
+        fila = db.get(TrabajoImpresion, uuid.UUID(t["id"]))
+        fila.estado, fila.impreso_en = "impreso", ahora() - timedelta(days=dias)
+        fila.creado_en = ahora() - timedelta(days=dias)
+    db.commit()
+    assert purgar_contenido_viejo(db) == 1
+    assert db.get(TrabajoImpresion, uuid.UUID(viejo["id"])).contenido == b""
+    assert db.get(TrabajoImpresion, uuid.UUID(nuevo["id"])).contenido != b""
+    # El registro queda: nada se borra.
+    assert cliente.get(f"{API}/impresion/trabajos/{viejo['id']}", headers=admin).status_code == 200

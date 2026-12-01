@@ -417,6 +417,7 @@ export function VentaRegistrada({ venta, alCerrar }: { venta: Venta | null; alCe
               referenciaId={venta.id}
               automatico={config.data?.impresora.imprimir_al_cobrar ?? false}
               alDescargarPdf={() => void imprimir()}
+              enGrilla
             />
             <Boton variante="secundario" onClick={() => void compartir()} disabled={ocupado}>
               <MessageCircle aria-hidden className="size-5" strokeWidth={1.7} />

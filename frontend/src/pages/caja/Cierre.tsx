@@ -316,6 +316,7 @@ function CajaCerrada({ detalle, alSeguir }: { detalle: SesionDetalle | null; alS
             <BotonImprimir
               tipo="cierre"
               referenciaId={detalle.id}
+              enGrilla
               alDescargarPdf={() =>
                 void abrirPdf(`/caja/sesiones/${detalle.id}/resumen`).catch((e: Error) => avisar(e.message, 'error'))
               }

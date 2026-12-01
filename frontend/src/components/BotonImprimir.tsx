@@ -14,6 +14,8 @@ export function BotonImprimir({
   etiqueta = 'Imprimir',
   automatico = false,
   alDescargarPdf,
+  enGrilla = false,
+  anchoCompleto = false,
   className,
 }: {
   tipo: TipoImpresion
@@ -22,6 +24,12 @@ export function BotonImprimir({
   /** Manda a imprimir apenas aparece (imprimir el comprobante al cobrar). */
   automatico?: boolean
   alDescargarPdf?: () => void
+  /**
+   * Dentro de una grilla de botones: el botón ocupa su celda y el estado y "Descargar PDF"
+   * bajan a una fila completa, para que el texto no quede apretado en media columna.
+   */
+  enGrilla?: boolean
+  anchoCompleto?: boolean
   className?: string
 }) {
   const { estado, error, imprimir, reintentar, volverAConsultar, puedeReintentar } = useImprimir()
@@ -37,9 +45,10 @@ export function BotonImprimir({
   const ocupado = estado === 'enviando' || estado === 'pendiente'
   const texto = textoEstado(estado, error)
   return (
-    <div className={unir('grid content-start gap-1', className)}>
+    <div className={unir(enGrilla ? 'contents' : 'grid content-start gap-1', className)}>
       <Boton
         variante="secundario"
+        className={anchoCompleto ? 'w-full' : undefined}
         onClick={() => void (estado === 'en_cola' ? volverAConsultar() : imprimir(tipo, referenciaId))}
         disabled={ocupado}
       >
@@ -50,6 +59,7 @@ export function BotonImprimir({
         aria-live="polite"
         className={unir(
           'min-h-5 text-sm',
+          enGrilla && 'order-last col-span-full -mt-1',
           estado === 'fallido' || estado === 'en_cola' ? 'text-peligro-texto' : 'text-cafe-medio',
           estado === 'impreso' && 'text-exito-texto',
         )}
@@ -68,7 +78,10 @@ export function BotonImprimir({
         <button
           type="button"
           onClick={alDescargarPdf}
-          className="justify-self-start text-sm font-medium text-cafe-medio underline hover:text-cafe"
+          className={unir(
+            'justify-self-start text-sm font-medium text-cafe-medio underline hover:text-cafe',
+            enGrilla && 'order-last col-span-full -mt-2',
+          )}
         >
           Descargar PDF
         </button>

@@ -9,7 +9,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, select, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import Contexto
@@ -82,9 +82,20 @@ def encolar(
 
 
 def obtener(db: Session, ctx: Contexto, trabajo_id: uuid.UUID) -> TrabajoImpresion:
+    """Solo lo ve quien podría imprimirlo: mismo permiso y, en un cierre, una caja visible."""
     trabajo = db.get(TrabajoImpresion, trabajo_id)
     if trabajo is None or trabajo.sede_id != ctx.sede_id:
         raise NoEncontrado("el trabajo de impresión", trabajo_id)
+    permisos = PERMISOS.get(trabajo.tipo, ())
+    if not any(ctx.puede(p) for p in permisos):
+        raise NoEncontrado("el trabajo de impresión", trabajo_id)
+    if trabajo.tipo == "cierre":
+        from app.modules.caja import cierre
+
+        try:
+            cierre.detalle(db, ctx, trabajo.referencia_id)
+        except NoEncontrado:
+            raise NoEncontrado("el trabajo de impresión", trabajo_id) from None
     return trabajo
 
 
@@ -172,20 +183,32 @@ def tomar_siguiente(db: Session, agente: AgenteImpresion) -> TrabajoImpresion | 
         )
         .values(estado="fallido", ultimo_error="Venció en la cola: no se imprimió a tiempo.")
     )
+    # Un trabajo tomado que nunca se informó (el programa se cayó) vuelve a la cola, contando
+    # el intento: si tumba el programa cada vez, al tercero queda fallido en vez de girar sin fin.
+    colgados = and_(
+        TrabajoImpresion.sede_id == agente.sede_id,
+        TrabajoImpresion.estado == "imprimiendo",
+        TrabajoImpresion.tomado_en < momento - TRABAJO_COLGADO,
+    )
+    db.execute(
+        update(TrabajoImpresion)
+        .where(colgados)
+        .values(
+            intentos=TrabajoImpresion.intentos + 1,
+            estado=case(
+                (TrabajoImpresion.intentos + 1 >= INTENTOS_MAXIMOS, "fallido"),
+                else_="pendiente",
+            ),
+            ultimo_error="El programa de impresión dejó de responder mientras imprimía.",
+            disponible_desde=momento,
+        )
+    )
     trabajo = db.scalar(
         select(TrabajoImpresion)
         .where(
             TrabajoImpresion.sede_id == agente.sede_id,
-            or_(
-                and_(
-                    TrabajoImpresion.estado == "pendiente",
-                    TrabajoImpresion.disponible_desde <= momento,
-                ),
-                and_(
-                    TrabajoImpresion.estado == "imprimiendo",
-                    TrabajoImpresion.tomado_en < momento - TRABAJO_COLGADO,
-                ),
-            ),
+            TrabajoImpresion.estado == "pendiente",
+            TrabajoImpresion.disponible_desde <= momento,
         )
         .order_by(TrabajoImpresion.creado_en)
         .limit(1)
@@ -220,3 +243,22 @@ def informar(
             trabajo.disponible_desde = ahora() + ESPERA_TRAS_ERROR
     db.flush()
     return trabajo
+
+
+# --- Limpieza nocturna -----------------------------------------------------------------------
+
+GUARDAR_CONTENIDO = timedelta(days=30)
+
+
+def purgar_contenido_viejo(db: Session) -> int:
+    """Quita los bytes de los tickets terminados hace más de un mes; el registro se conserva."""
+    resultado = db.execute(
+        update(TrabajoImpresion)
+        .where(
+            TrabajoImpresion.estado.in_(("impreso", "fallido")),
+            TrabajoImpresion.creado_en < ahora() - GUARDAR_CONTENIDO,
+            TrabajoImpresion.contenido != b"",
+        )
+        .values(contenido=b"")
+    )
+    return resultado.rowcount or 0

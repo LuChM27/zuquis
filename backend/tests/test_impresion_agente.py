@@ -203,3 +203,18 @@ def test_trabajo_viejo_en_cola_vence_y_no_se_imprime(cliente, admin, db, agente)
         == 200
     )
     assert tomar(cliente, agente).status_code == 200
+
+
+def test_trabajo_que_cuelga_siempre_termina_fallido(cliente, admin, db, agente):
+    """Si el programa se cae cada vez que lo imprime, no se reintenta sin fin."""
+    trabajo = encolar_prueba(cliente, admin)
+    fila = db.get(TrabajoImpresion, uuid.UUID(trabajo))
+    for _ in range(3):
+        assert tomar(cliente, agente).status_code == 200
+        fila.tomado_en = ahora() - timedelta(seconds=61)
+        db.commit()
+    assert tomar(cliente, agente).status_code == 204
+    db.refresh(fila)
+    assert fila.estado == "fallido"
+    assert fila.intentos == 3
+    assert "dejó de responder" in fila.ultimo_error

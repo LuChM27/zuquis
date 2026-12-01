@@ -370,6 +370,7 @@ function DetalleVenta({ venta }: { venta: Venta }) {
           tipo="comprobante"
           referenciaId={venta.id}
           alDescargarPdf={() => void imprimir()}
+          enGrilla
         />
         <Boton variante="secundario" onClick={() => void compartir()} disabled={ocupado}>
           <MessageCircle aria-hidden className="size-5" strokeWidth={1.7} />

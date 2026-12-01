@@ -6,6 +6,7 @@ librerías (Windows sin GTK) la API sigue funcionando y solo los PDF responden 5
 
 import base64
 import html
+import logging
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 from app.shared.errores import ErrorNegocio
 from app.shared.fechas import a_local
 
+log = logging.getLogger(__name__)
 RECURSOS = Path(__file__).resolve().parent.parent / "recursos"
 
 # Tamaños de página: carta y media carta para impresora normal; 80 y 58 mm para térmica.
@@ -38,6 +40,7 @@ def pdf_disponible() -> bool:
 ALTO_MEDICION = "2000mm"
 MARCA_ALTO_AUTO = "/* alto-auto, margen "
 MM_POR_PX = 25.4 / 96
+ALTO_RESPALDO_MM = 200
 
 
 def _fondo_del_body_px(documento) -> float:
@@ -64,7 +67,12 @@ def renderizar(documento: str):
     if MARCA_ALTO_AUTO not in documento:
         return paginado
     margen = float(documento.split(MARCA_ALTO_AUTO, 1)[1].split("mm", 1)[0])
-    alto = _fondo_del_body_px(paginado) * MM_POR_PX + margen + 2
+    try:
+        alto = _fondo_del_body_px(paginado) * MM_POR_PX + margen + 2
+    except (AttributeError, IndexError, TypeError, ValueError):
+        # La medición usa internos de WeasyPrint: si una versión los cambia, alto fijo.
+        log.warning("No se pudo medir el alto del PDF térmico; se usa %s mm", ALTO_RESPALDO_MM)
+        alto = ALTO_RESPALDO_MM
     return HTML(string=documento.replace(ALTO_MEDICION, f"{alto:.1f}mm", 1)).render()
 
 

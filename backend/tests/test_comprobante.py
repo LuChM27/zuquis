@@ -141,3 +141,17 @@ def test_pdf_80mm_venta_larga_no_se_corta(cliente, admin, db, carta, metodos):
     ).json()
     paginas, _ = _paginas_y_alto_mm(html_de(db, larga, "80mm"))
     assert paginas == 1
+
+
+@solo_con_pdf
+def test_si_no_se_puede_medir_usa_un_alto_fijo(db, venta, monkeypatch):
+    """Si una versión nueva de WeasyPrint cambia sus internos, el PDF sale igual (alto fijo)."""
+    from app.shared import pdf
+
+    def falla(_documento):
+        raise AttributeError("_page_box")
+
+    monkeypatch.setattr(pdf, "_fondo_del_body_px", falla)
+    paginas, alto = _paginas_y_alto_mm(html_de(db, venta, "80mm"))
+    assert paginas == 1
+    assert round(alto) == 200

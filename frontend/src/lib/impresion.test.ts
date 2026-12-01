@@ -1,4 +1,8 @@
-import { seguirTrabajo, textoEstado, type TrabajoImpresion } from './impresion'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { api, ErrorApi } from './api'
+import { seguirTrabajo, textoEstado, useImprimir, type TrabajoImpresion } from './impresion'
+
+vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), api: vi.fn() }))
 
 function trabajo(estado: TrabajoImpresion['estado'], ultimo_error: string | null = null): TrabajoImpresion {
   return {
@@ -57,6 +61,17 @@ describe('seguir un trabajo de impresión', () => {
     expect(final).toMatchObject({ estado: 'impreso' })
   })
 
+  it('deja de consultar cuando se cancela (la pantalla se cerró)', async () => {
+    const control = new AbortController()
+    const { consultar, llamadas } = consultas(trabajo('pendiente'))
+    const esperar = async () => {
+      if (llamadas.n === 1) control.abort()
+    }
+    const final = await seguirTrabajo(consultar, { esperar, senal: control.signal })
+    expect(final).toBe('cancelado')
+    expect(llamadas.n).toBe(1)
+  })
+
   it('espera el intervalo entre consultas', async () => {
     const esperas: number[] = []
     const { consultar } = consultas(trabajo('pendiente'), trabajo('impreso'))
@@ -72,5 +87,24 @@ describe('texto del estado', () => {
     expect(textoEstado('impreso')).toBe('Impreso')
     expect(textoEstado('fallido', 'Sin papel')).toBe('No se pudo imprimir: Sin papel')
     expect(textoEstado('en_cola')).toBe('Sigue en cola: revisa que la impresora esté encendida y con papel.')
+  })
+})
+
+describe('reintentar', () => {
+  it('no reintenta un trabajo anterior si el nuevo ni siquiera se envió', async () => {
+    const llamar = vi.mocked(api)
+    llamar.mockImplementation(async (_ruta: string, op?: { method?: string }) => {
+      if (op?.method === 'POST' && llamar.mock.calls.filter((c) => c[1]?.method === 'POST').length === 1)
+        return trabajo('pendiente')
+      if (op?.method === 'POST') throw new ErrorApi(500, 'ERROR', 'Se cayó el servidor')
+      return trabajo('fallido', 'Sin papel')
+    })
+    const { result } = renderHook(() => useImprimir())
+    await act(() => result.current.imprimir('comprobante', 'v1'))
+    await waitFor(() => expect(result.current.estado).toBe('fallido'), { timeout: 4000 })
+    expect(result.current.puedeReintentar).toBe(true)
+    await act(() => result.current.imprimir('comprobante', 'v2'))
+    expect(result.current.estado).toBe('fallido')
+    expect(result.current.puedeReintentar).toBe(false)
   })
 })
