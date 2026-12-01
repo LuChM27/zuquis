@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from app.modules.impresion.schemas import Impresora
 from app.shared.dinero import Porcentaje
 from app.shared.esquemas import EdicionParcial
 
@@ -47,6 +48,8 @@ CLAVES: dict[str, tuple[TypeAdapter, Any]] = {
         TypeAdapter(Literal["carta", "media_carta", "80mm", "58mm"]),
         "media_carta",
     ),
+    # Impresora POS del local: papel, copias y tabla de caracteres (#63).
+    "impresora": (TypeAdapter(Impresora), Impresora()),
     # La sede tiene datos de demostración (semilla de la fase 4): el dashboard lo avisa.
     "datos_ejemplo": (TypeAdapter(bool), False),
 }

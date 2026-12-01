@@ -20,6 +20,7 @@ from app.modules.configuracion.models import Configuracion, MetodoPago, Sede, Un
 from app.modules.domicilios.models import Domiciliario, Domicilio
 from app.modules.encargos.models import Encargo, EncargoAbono, EncargoItem
 from app.modules.gastos.models import CategoriaGasto, Gasto
+from app.modules.impresion.models import AgenteImpresion, TrabajoImpresion
 from app.modules.inventario.models import (
     AjusteInventario,
     FaltanteInventario,
@@ -48,6 +49,7 @@ __all__ = [
     "CajaMovimiento",
     "CajaSesion",
     "Categoria",
+    "AgenteImpresion",
     "CategoriaGasto",
     "Cliente",
     "Compra",
@@ -61,6 +63,7 @@ __all__ = [
     "EncargoItem",
     "FaltanteInventario",
     "Gasto",
+    "TrabajoImpresion",
     "Idempotencia",
     "Insumo",
     "Lote",
