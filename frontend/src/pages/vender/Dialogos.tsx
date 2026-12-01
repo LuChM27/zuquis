@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { MessageCircle, Printer } from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
 import { useState } from 'react'
+import { BotonImprimir } from '../../components/BotonImprimir'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
 import { AreaTexto, Casilla } from '../../components/formulario'
@@ -10,7 +11,7 @@ import { api } from '../../lib/api'
 import { calcular, carritoVacio, montoDescuento, REGALO, type LineaCarrito } from '../../lib/carrito'
 import { unir } from '../../lib/clases'
 import { pesos } from '../../lib/formato'
-import type { Adicion, Autorizacion, Cajero, DescuentoEntrada, Venta } from '../../lib/tipos'
+import type { Adicion, Autorizacion, Cajero, Configuracion, DescuentoEntrada, Venta } from '../../lib/tipos'
 import { useComprobante } from './comprobante'
 
 // --- Descuento (por ítem o por venta) -------------------------------------------------------
@@ -385,6 +386,7 @@ function FormAutorizacion({ alAutorizar, error, ocupado }: { alAutorizar: (a: Au
 
 export function VentaRegistrada({ venta, alCerrar }: { venta: Venta | null; alCerrar: () => void }) {
   const { imprimir, compartir, ocupado } = useComprobante(venta)
+  const config = useQuery({ queryKey: ['configuracion'], queryFn: () => api<Configuracion>('/configuracion') })
   const numero = venta ? String(venta.numero).padStart(4, '0') : ''
   return (
     <Dialogo abierto={venta !== null} alCerrar={alCerrar} titulo={`Venta n.º ${numero}`} rotulo="Venta registrada">
@@ -408,11 +410,14 @@ export function VentaRegistrada({ venta, alCerrar }: { venta: Venta | null; alCe
               <p className="font-serif text-[44px] leading-none font-semibold">{pesos(venta.cambio)}</p>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <Boton variante="secundario" onClick={() => void imprimir()} disabled={ocupado}>
-              <Printer aria-hidden className="size-5" strokeWidth={1.7} />
-              Imprimir
-            </Boton>
+          <div className="grid grid-cols-2 items-start gap-3">
+            <BotonImprimir
+              key={venta.id}
+              tipo="comprobante"
+              referenciaId={venta.id}
+              automatico={config.data?.impresora.imprimir_al_cobrar ?? false}
+              alDescargarPdf={() => void imprimir()}
+            />
             <Boton variante="secundario" onClick={() => void compartir()} disabled={ocupado}>
               <MessageCircle aria-hidden className="size-5" strokeWidth={1.7} />
               Compartir

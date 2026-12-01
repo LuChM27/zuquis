@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Printer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { BotonImprimir } from '../../components/BotonImprimir'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
 import { AreaTexto, Aviso } from '../../components/formulario'
@@ -312,16 +312,14 @@ function CajaCerrada({ detalle, alSeguir }: { detalle: SesionDetalle | null; alS
               ? 'Lo contado coincide con lo esperado.'
               : `Diferencia total de ${pesos(diferencia, { signo: true })}; quedó registrada con la observación.`}
           </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Boton
-              variante="secundario"
-              onClick={() =>
+          <div className="grid grid-cols-2 items-start gap-3">
+            <BotonImprimir
+              tipo="cierre"
+              referenciaId={detalle.id}
+              alDescargarPdf={() =>
                 void abrirPdf(`/caja/sesiones/${detalle.id}/resumen`).catch((e: Error) => avisar(e.message, 'error'))
               }
-            >
-              <Printer aria-hidden className="size-5" strokeWidth={1.7} />
-              Imprimir
-            </Boton>
+            />
             <Boton onClick={alSeguir} autoFocus>
               Ver historial
             </Boton>
