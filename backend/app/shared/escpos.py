@@ -12,6 +12,7 @@ COLUMNAS = {"58mm": 32, "80mm": 48}
 
 ESC = b"\x1b"
 GS = b"\x1d"
+FS = b"\x1c"
 ALINEACION = {"izq": 0, "centro": 1, "der": 2}
 # Signos que la app usa y que no existen en PC858: se cambian por su equivalente simple.
 EQUIVALENTES = str.maketrans(
@@ -22,10 +23,13 @@ EQUIVALENTES = str.maketrans(
 class Ticket:
     def __init__(self, columnas: int, tabla_caracteres: int = 19) -> None:
         self.columnas = columnas
-        self._datos = bytearray(ESC + b"@" + ESC + b"t" + bytes([tabla_caracteres]))
+        # FS . apaga el modo chino con que arrancan muchas impresoras genéricas (si no, las
+        # tildes salen como caracteres chinos); las Epson lo ignoran.
+        self._datos = bytearray(ESC + b"@" + FS + b"." + ESC + b"t" + bytes([tabla_caracteres]))
 
     def _escribir(self, texto: str) -> None:
-        self._datos += texto.translate(EQUIVALENTES).encode("cp858", errors="replace")
+        # El texto ya llega con EQUIVALENTES aplicado: se cambia antes de medir el ancho.
+        self._datos += texto.encode("cp858", errors="replace")
 
     def texto(
         self,
@@ -35,7 +39,7 @@ class Ticket:
         alinear: Literal["izq", "centro", "der"] = "izq",
     ) -> "Ticket":
         ancho = self.columnas // 2 if doble else self.columnas
-        lineas = textwrap.wrap(texto, ancho) or [""]
+        lineas = textwrap.wrap(texto.translate(EQUIVALENTES), ancho) or [""]
         if alinear != "izq":
             self._datos += ESC + b"a" + bytes([ALINEACION[alinear]])
         if negrita:
@@ -53,6 +57,7 @@ class Ticket:
 
     def columnas2(self, izq: str, der: str, negrita: bool = False) -> "Ticket":
         """Texto a la izquierda y valor a la derecha; el valor nunca se parte."""
+        izq, der = izq.translate(EQUIVALENTES), der.translate(EQUIVALENTES)
         libre = self.columnas - len(der) - 1
         if libre < 8:
             # El valor no deja espacio útil: el texto va arriba y el valor en su propia línea.

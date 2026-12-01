@@ -32,7 +32,13 @@ export async function seguirTrabajo(
 ): Promise<TrabajoImpresion | 'en_cola'> {
   for (let transcurrido = 0; transcurrido < limiteMs; transcurrido += intervaloMs) {
     await esperar(intervaloMs)
-    const t = await consultar()
+    let t: TrabajoImpresion
+    try {
+      t = await consultar()
+    } catch {
+      // Una caída breve de la red no es una falla de impresión: el trabajo sigue en la cola.
+      continue
+    }
     if (t.estado === 'impreso' || t.estado === 'fallido') return t
   }
   return 'en_cola'
@@ -105,5 +111,10 @@ export function useImprimir() {
     }
   }, [seguir, ultimo])
 
-  return { estado, error, imprimir, reintentar, puedeReintentar: ultimo !== null }
+  /** Si quedó en cola, volver a tocar sigue el mismo trabajo en vez de mandar otro. */
+  const volverAConsultar = useCallback(async () => {
+    if (ultimo) await seguir(ultimo)
+  }, [seguir, ultimo])
+
+  return { estado, error, imprimir, reintentar, volverAConsultar, puedeReintentar: ultimo !== null }
 }

@@ -46,6 +46,17 @@ describe('seguir un trabajo de impresión', () => {
     expect(llamadas.n).toBe(20)
   })
 
+  it('una caída breve de la red al consultar no se toma como falla', async () => {
+    let n = 0
+    const consultar = async () => {
+      n++
+      if (n === 2) throw new Error('sin red')
+      return n < 3 ? trabajo('pendiente') : trabajo('impreso')
+    }
+    const final = await seguirTrabajo(consultar, { esperar: sinEspera })
+    expect(final).toMatchObject({ estado: 'impreso' })
+  })
+
   it('espera el intervalo entre consultas', async () => {
     const esperas: number[] = []
     const { consultar } = consultas(trabajo('pendiente'), trabajo('impreso'))

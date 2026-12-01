@@ -25,6 +25,9 @@ def una_vuelta(api: ApiCola, impresora: Impresora) -> bool:
     except httpx.HTTPError as e:
         log.warning("No se pudo hablar con la API: %s", e)
         return False
+    except Exception as e:  # JSON inválido, campo que falta, base64 dañado: se sigue intentando
+        log.warning("Respuesta inesperada de la API: %r", e)
+        return False
     if trabajo is None:
         return False
     trabajo_id, datos = trabajo
@@ -49,6 +52,12 @@ def _informar(api: ApiCola, trabajo_id: str, ok: bool, error: str | None = None)
 
 def correr(api: ApiCola, impresora: Impresora, intervalo: float) -> None:
     while True:
-        # Si imprimió, pregunta de una vez por el siguiente; si no, espera.
-        if not una_vuelta(api, impresora):
+        # Si imprimió, pregunta de una vez por el siguiente; si no, espera. Ningún error
+        # detiene el programa: sin consola, se cerraría sin que nadie lo note.
+        try:
+            imprimio = una_vuelta(api, impresora)
+        except Exception:
+            log.exception("Error inesperado; se sigue intentando")
+            imprimio = False
+        if not imprimio:
             time.sleep(intervalo)

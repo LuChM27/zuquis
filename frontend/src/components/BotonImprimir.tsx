@@ -24,7 +24,7 @@ export function BotonImprimir({
   alDescargarPdf?: () => void
   className?: string
 }) {
-  const { estado, error, imprimir, reintentar, puedeReintentar } = useImprimir()
+  const { estado, error, imprimir, reintentar, volverAConsultar, puedeReintentar } = useImprimir()
   const yaAutomatico = useRef(false)
 
   useEffect(() => {
@@ -38,7 +38,11 @@ export function BotonImprimir({
   const texto = textoEstado(estado, error)
   return (
     <div className={unir('grid content-start gap-1', className)}>
-      <Boton variante="secundario" onClick={() => void imprimir(tipo, referenciaId)} disabled={ocupado}>
+      <Boton
+        variante="secundario"
+        onClick={() => void (estado === 'en_cola' ? volverAConsultar() : imprimir(tipo, referenciaId))}
+        disabled={ocupado}
+      >
         <Printer aria-hidden className="size-5" strokeWidth={1.7} />
         {etiqueta}
       </Boton>

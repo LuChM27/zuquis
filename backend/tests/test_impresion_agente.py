@@ -183,3 +183,23 @@ def test_dos_tomas_simultaneas_un_solo_ganador():
             limpiar.flush()
             limpiar.execute(Sede.__table__.delete().where(Sede.id == sede))
             limpiar.commit()
+
+
+def test_trabajo_viejo_en_cola_vence_y_no_se_imprime(cliente, admin, db, agente):
+    """Si el PC estuvo apagado, al volver no salen los tickets de hace horas."""
+    trabajo = encolar_prueba(cliente, admin)
+    fila = db.get(TrabajoImpresion, uuid.UUID(trabajo))
+    fila.creado_en = fila.disponible_desde = ahora() - timedelta(minutes=11)
+    db.commit()
+    assert tomar(cliente, agente).status_code == 204
+    db.refresh(fila)
+    assert (fila.estado, fila.ultimo_error) == (
+        "fallido",
+        "Venció en la cola: no se imprimió a tiempo.",
+    )
+    # Reintentar lo vuelve a poner en la cola y ya no vence de inmediato.
+    assert (
+        cliente.post(f"{API}/impresion/trabajos/{trabajo}/reintentar", headers=admin).status_code
+        == 200
+    )
+    assert tomar(cliente, agente).status_code == 200

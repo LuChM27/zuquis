@@ -118,3 +118,17 @@ def test_impresora_archivo_guarda_cada_ticket(tmp_path):
     impresora.imprimir(b"uno")
     impresora.imprimir(b"dos")
     assert sorted(p.read_bytes() for p in tmp_path.glob("*.bin")) == [b"dos", b"uno"]
+
+
+def test_respuesta_rara_no_cierra_el_programa(caplog):
+    """Una página que no es JSON (proxy, portal cautivo) no tumba el programa."""
+    api = ApiCola(
+        URL,
+        "secreto",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>hola"))
+        ),
+    )
+    with caplog.at_level(logging.WARNING):
+        assert una_vuelta(api, ImpresoraFalsa()) is False
+    assert "respuesta" in caplog.text.lower()

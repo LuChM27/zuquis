@@ -9,7 +9,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import Contexto
@@ -104,6 +104,8 @@ ESPERA_TRAS_ERROR = timedelta(seconds=15)
 TRABAJO_COLGADO = timedelta(seconds=60)
 CONECTADO_SI_CONTACTO = timedelta(seconds=10)
 INTENTOS_MAXIMOS = 3
+# Un ticket que esperó más que esto ya no sirve (el PC estuvo apagado): no se imprime tarde.
+VENCE_EN_COLA = timedelta(minutes=10)
 
 
 def crear_agente(db: Session, ctx: Contexto, nombre: str) -> tuple[AgenteImpresion, str]:
@@ -161,6 +163,15 @@ def tomar_siguiente(db: Session, agente: AgenteImpresion) -> TrabajoImpresion | 
     """El trabajo más antiguo listo para imprimir; dos consultas a la vez nunca reciben el mismo."""
     momento = ahora()
     agente.ultimo_contacto = momento
+    db.execute(
+        update(TrabajoImpresion)
+        .where(
+            TrabajoImpresion.sede_id == agente.sede_id,
+            TrabajoImpresion.estado == "pendiente",
+            TrabajoImpresion.disponible_desde < momento - VENCE_EN_COLA,
+        )
+        .values(estado="fallido", ultimo_error="Venció en la cola: no se imprimió a tiempo.")
+    )
     trabajo = db.scalar(
         select(TrabajoImpresion)
         .where(

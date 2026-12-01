@@ -4,7 +4,7 @@ import re
 
 from app.shared.escpos import COLUMNAS, Ticket
 
-COMANDOS = re.compile(r"\x1b@|\x1b[tEad].|\x1d!.|\x1dV..", re.DOTALL)
+COMANDOS = re.compile(r"\x1b@|\x1c\.|\x1b[tEad].|\x1d!.|\x1dV..", re.DOTALL)
 
 
 def lineas(t: Ticket) -> list[str]:
@@ -18,11 +18,11 @@ def test_columnas_por_papel():
 
 
 def test_inicia_y_selecciona_tabla():
-    assert Ticket(32).bytes().startswith(b"\x1b@" + b"\x1bt\x13")
+    assert Ticket(32).bytes().startswith(b"\x1b@\x1c.\x1bt\x13")
 
 
 def test_tabla_configurable():
-    assert Ticket(32, tabla_caracteres=2).bytes().startswith(b"\x1b@\x1bt\x02")
+    assert Ticket(32, tabla_caracteres=2).bytes().startswith(b"\x1b@\x1c.\x1bt\x02")
 
 
 def test_tildes_en_cp858():
@@ -84,3 +84,13 @@ def test_cortar():
 def test_signos_tipograficos_se_cambian_por_su_equivalente():
     b = Ticket(32).texto("−$3.000 — “hola” ‘x’ …").bytes()
     assert b"-$3.000 - \"hola\" 'x' ..." in b
+
+
+def test_cancela_el_modo_chino_de_las_impresoras_genericas():
+    assert Ticket(32).bytes().startswith(b"\x1b@\x1c.\x1bt\x13")
+
+
+def test_puntos_suspensivos_no_alargan_la_linea():
+    t = Ticket(32).columnas2("Torta… " * 6, "$9.000")
+    assert all(len(x) <= 32 for x in lineas(t))
+    assert lineas(t)[-2].endswith("$9.000")
