@@ -94,9 +94,10 @@ test('una fecha inválida en la URL no rompe la pantalla: usa la semana', async 
 })
 
 test('un rango al revés en la URL se reemplaza por la semana', async () => {
-  montar(['reportes.ver'], '/reportes?desde=2026-11-30&hasta=2026-11-01')
+  // Fechas lejanas: la semana de reemplazo nunca puede empezar el mismo día.
+  montar(['reportes.ver'], '/reportes?desde=2020-03-31&hasta=2020-03-01')
   await waitFor(() => expect(urls.length).toBeGreaterThan(0))
-  expect(urls.every((u) => !u.includes('desde=2026-11-30'))).toBe(true)
+  expect(urls.every((u) => !u.includes('desde=2020-03-31'))).toBe(true)
 })
 
 test('un rango de más de un año en la URL se reemplaza por la semana', async () => {
