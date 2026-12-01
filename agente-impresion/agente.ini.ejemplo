@@ -1,0 +1,14 @@
+; Configuración del programa de impresión de Zuqui's.
+; El instalador la deja en C:\ProgramData\Zuquis\agente.ini.
+[agente]
+; Dirección de la API en el PC del local.
+url_api = http://127.0.0.1:8000/api/v1
+; Token de equipo: se genera en Configuración → Impresora → Conectar un equipo.
+token = PEGA_AQUI_EL_TOKEN
+; Nombre de la impresora tal como aparece en Windows (Configuración → Impresoras).
+impresora = POS-80
+; windows = imprime de verdad; archivo = guarda cada ticket como .bin (pruebas sin impresora).
+modo = windows
+carpeta_archivo = C:\ProgramData\Zuquis\tickets
+; Segundos entre consultas cuando no hay nada por imprimir.
+intervalo = 1.5

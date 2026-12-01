@@ -40,3 +40,8 @@ dev-dist/
 blob-report/
 
 .superpowers/
+
+# Programa de impresión (PyInstaller)
+agente-impresion/build/
+agente-impresion/*.spec
+*.egg-info/
