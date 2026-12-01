@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -29,6 +30,7 @@ from app.modules.domicilios.schemas import DomicilioEntrada
 from app.modules.encargos.models import Encargo, EncargoItem
 from app.modules.inventario import motor
 from app.modules.inventario.models import Insumo
+from app.modules.pedidos.models import Pedido
 from app.modules.produccion.service import cantidades_por_insumo
 from app.modules.ventas import descuentos
 from app.modules.ventas.models import (
@@ -39,7 +41,9 @@ from app.modules.ventas.models import (
     VentaPago,
 )
 from app.modules.ventas.schemas import (
+    AutorizacionEntrada,
     DescuentoEntrada,
+    ItemEntrada,
     ItemSalida,
     MetodoResumen,
     ModificadorSalida,
@@ -54,6 +58,9 @@ from app.shared.dinero import aplicar_porcentaje, costo_linea
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, zona
 from app.shared.paginacion import ParamsPagina, RangoFechas, paginar
+
+if TYPE_CHECKING:
+    from app.modules.pedidos.schemas import PedidoCobro
 
 # Las líneas de decoración de un encargo (sin producto) empiezan así; el resumen las agrupa.
 PREFIJO_DECORACION = "Decoración: "
@@ -121,8 +128,8 @@ class _Linea:
     costos_mods: list[int] = field(default_factory=list)
 
 
-def _productos(db: Session, ctx: Contexto, datos: VentaCrear) -> dict[uuid.UUID, Producto]:
-    ids = {i.producto_id for i in datos.items}
+def _productos(db: Session, ctx: Contexto, items: list[ItemEntrada]) -> dict[uuid.UUID, Producto]:
+    ids = {i.producto_id for i in items}
     productos = {
         p.id: p
         for p in db.scalars(
@@ -145,10 +152,11 @@ def _productos(db: Session, ctx: Contexto, datos: VentaCrear) -> dict[uuid.UUID,
     return productos
 
 
-def _lineas(db: Session, ctx: Contexto, datos: VentaCrear) -> list[_Linea]:
-    productos = _productos(db, ctx, datos)
+def lineas_de_items(db: Session, ctx: Contexto, items: list[ItemEntrada]) -> list[_Linea]:
+    """Valida productos y adiciones y calcula precios. La usan las ventas y los pedidos."""
+    productos = _productos(db, ctx, items)
     lineas = []
-    for entrada in datos.items:
+    for entrada in items:
         producto = productos[entrada.producto_id]
         permitidos = {m.id: m for m in producto.modificadores if m.activo}
         mods = []
@@ -259,9 +267,15 @@ def _necesidades(db: Session, lineas: list[_Linea]) -> list[_Necesidad]:
     return sorted(necesidades)
 
 
-def _consumir(
-    db: Session, ctx: Contexto, venta: Venta, lineas: list[_Linea], permitir_faltante: bool
+def consumir_lineas(
+    db: Session,
+    ctx: Contexto,
+    lineas: list[_Linea],
+    referencias: list[tuple[str, uuid.UUID]],
+    permitir_faltante: bool,
 ) -> None:
+    """Descuenta el inventario de cada línea con su propia referencia (la venta, o el ítem del
+    pedido) y deja el costo en la línea y sus adiciones."""
     for linea in lineas:
         linea.costos_mods = [0] * len(linea.modificadores)
     for nec in _necesidades(db, lineas):
@@ -274,8 +288,8 @@ def _consumir(
                 item_id=nec.item_id,
                 cantidad=nec.cantidad,
                 tipo_mov="venta",
-                referencia_tipo="venta",
-                referencia_id=venta.id,
+                referencia_tipo=referencias[nec.linea][0],
+                referencia_id=referencias[nec.linea][1],
                 permitir_faltante=permitir_faltante,
             )
         except motor.StockInsuficiente as exc:
@@ -332,10 +346,10 @@ def _movimientos_caja(
         )
 
 
-def _autorizar_descuentos(
+def autorizar_descuentos(
     db: Session,
     ctx: Contexto,
-    datos: VentaCrear,
+    autorizacion: AutorizacionEntrada | None,
     lineas: list[_Linea],
     base_venta: int,
     descuento_venta: int,
@@ -348,14 +362,14 @@ def _autorizar_descuentos(
     ]
     if not any(descuentos.supera_tope(monto, base, tope) for monto, base in aplicados):
         return None
-    if datos.autorizacion is None:
+    if autorizacion is None:
         raise ErrorNegocio(
             "DESCUENTO_REQUIERE_AUTORIZACION",
             "El descuento supera el tope de tu rol: necesita la autorización de un administrador.",
             {"tope": format(tope.normalize(), "f")},
             status=403,
         )
-    a = datos.autorizacion
+    a = autorizacion
     if a.pin is not None:
         return descuentos.verificar_autorizador_pin(db, ctx, a.usuario_id, a.pin)
     return descuentos.verificar_autorizador(db, ctx, a.email, a.clave)
@@ -367,9 +381,11 @@ def _guardar(
     sesion,
     lineas: list[_Linea],
     pagos: list[PagoEntrada],
+    consumir: bool = True,
     **cabecera,
 ) -> Venta:
-    """Cabecera, consumo de inventario por PEPS, ítems con su costo real y pagos."""
+    """Cabecera, consumo de inventario por PEPS, ítems con su costo real y pagos. Sin
+    ``consumir`` (un pedido: su inventario ya salió) usa los costos que traen las líneas."""
     subtotal = sum(linea.bruto for linea in lineas)
     venta = Venta(
         id=uuid.uuid4(),
@@ -386,9 +402,14 @@ def _guardar(
     db.add(venta)
     db.flush()
 
-    _consumir(
-        db, ctx, venta, lineas, configuracion.valor(db, ctx.sede_id, "permitir_venta_sin_stock")
-    )
+    if consumir:
+        consumir_lineas(
+            db,
+            ctx,
+            lineas,
+            [("venta", venta.id)] * len(lineas),
+            configuracion.valor(db, ctx.sede_id, "permitir_venta_sin_stock"),
+        )
 
     for orden, linea in enumerate(lineas):
         item = VentaItem(
@@ -438,7 +459,7 @@ def crear(db: Session, ctx: Contexto, datos: VentaCrear) -> Venta:
     sesion = caja.requerir_caja(db, ctx, "vender")
     if datos.cliente_id:
         clientes.obtener(db, ctx, datos.cliente_id)
-    lineas = _lineas(db, ctx, datos)
+    lineas = lineas_de_items(db, ctx, datos.items)
 
     subtotal = sum(linea.bruto for linea in lineas)
     descuento_items = sum(linea.descuento for linea in lineas)
@@ -448,8 +469,8 @@ def crear(db: Session, ctx: Contexto, datos: VentaCrear) -> Venta:
     cobrado = total + datos.propina + datos.valor_domicilio
     _validar_pagos(db, ctx, datos.pagos, cobrado)
 
-    autorizador = _autorizar_descuentos(
-        db, ctx, datos, lineas, subtotal - descuento_items, descuento_venta
+    autorizador = autorizar_descuentos(
+        db, ctx, datos.autorizacion, lineas, subtotal - descuento_items, descuento_venta
     )
 
     motivos = [d.motivo for d in [datos.descuento, *(i.descuento for i in datos.items)] if d]
@@ -570,6 +591,83 @@ def crear_de_encargo(
     return venta
 
 
+def crear_de_pedido(db: Session, ctx: Contexto, pedido: "Pedido", datos: "PedidoCobro") -> Venta:
+    """#64: cobrar un pedido. Sus productos ya descontaron el inventario al pedirse, así que la
+    venta lleva los precios, descuentos y costos guardados y no vuelve a consumir. Pagos,
+    propina, descuento de toda la cuenta y autorización funcionan igual que en una venta."""
+    sesion = caja.requerir_caja(db, ctx, "cobrar el pedido")
+    if datos.cliente_id:
+        clientes.obtener(db, ctx, datos.cliente_id)
+    activos = [i for i in pedido.items if i.estado == "activo"]
+    productos = {
+        p.id: p
+        for p in db.scalars(
+            select(Producto).where(Producto.id.in_({i.producto_id for i in activos}))
+        )
+    }
+    mods = {
+        m.id: m
+        for m in db.scalars(
+            select(Modificador).where(
+                Modificador.id.in_({m.modificador_id for i in activos for m in i.modificadores})
+            )
+        )
+    }
+    lineas = [
+        _Linea(
+            cantidad=i.cantidad,
+            precio_unitario=i.precio_unitario,
+            producto=productos[i.producto_id],
+            modificadores=[mods[m.modificador_id] for m in i.modificadores],
+            precios_mods=[m.precio for m in i.modificadores],
+            bruto=i.bruto,
+            descuento=i.descuento,
+            nota=i.nota,
+            costo=i.costo_total,
+            costos_mods=[m.costo_total for m in i.modificadores],
+        )
+        for i in activos
+    ]
+    subtotal = sum(linea.bruto for linea in lineas)
+    descuento_items = sum(linea.descuento for linea in lineas)
+    descuento_venta = monto_descuento(subtotal - descuento_items, datos.descuento)
+    descuento_total = descuento_items + descuento_venta
+    total = subtotal - descuento_total
+    _validar_pagos(db, ctx, datos.pagos, total + datos.propina)
+    autorizador = autorizar_descuentos(
+        db, ctx, datos.autorizacion, lineas, subtotal - descuento_items, descuento_venta
+    )
+    motivos = [i.descuento_motivo for i in activos if i.descuento_motivo]
+    if datos.descuento:
+        motivos.append(datos.descuento.motivo)
+    venta = _guardar(
+        db,
+        ctx,
+        sesion,
+        lineas,
+        datos.pagos,
+        consumir=False,
+        tipo_servicio=pedido.tipo_servicio,
+        cliente_id=datos.cliente_id,
+        descuento_total=descuento_total,
+        propina=datos.propina,
+        descuento_motivo="; ".join(dict.fromkeys(motivos)) or None,
+        descuento_autorizado_por=autorizador.id if autorizador else None,
+    )
+    _movimientos_caja(db, ctx, venta, datos.pagos, {"venta": total, "propina": venta.propina})
+    if autorizador:
+        descuentos.auditar_autorizacion(db, ctx, autorizador, venta.id, descuento_total)
+    auditar(
+        db,
+        ctx,
+        "crear",
+        "ventas",
+        venta.id,
+        despues={"numero": venta.numero, "total": total, "pedido": pedido.numero},
+    )
+    return venta
+
+
 def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str) -> Venta:
     """RF-15: la venta no se borra. El inventario vuelve a los mismos lotes con su costo original
     (RN-12) y el dinero sale de la caja abierta hoy, aunque la venta sea de una caja ya cerrada
@@ -587,6 +685,12 @@ def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str) -> Vent
         encargo.estado = "listo"
         encargo.venta_id = None
         encargo.entregado_en = None
+    # Si venía de un pedido, la comida ya salió: el inventario no vuelve y el pedido queda
+    # abierto para cobrarlo bien o cancelarlo decidiendo qué pasa con cada producto.
+    pedido = db.scalar(select(Pedido).where(Pedido.venta_id == venta.id).with_for_update())
+    if pedido is not None:
+        pedido.estado = "abierto"
+        pedido.venta_id = None
     venta.estado = "anulada"
     venta.motivo_anulacion = motivo
     venta.anulada_por = ctx.usuario_id

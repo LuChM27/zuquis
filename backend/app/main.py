@@ -22,6 +22,7 @@ from app.modules.encargos.router import router as encargos_router
 from app.modules.gastos.router import router as gastos_router
 from app.modules.impresion.router import router as impresion_router
 from app.modules.inventario.router import router as inventario_router
+from app.modules.pedidos.router import router as pedidos_router
 from app.modules.produccion.router import router as produccion_router
 from app.modules.reportes.router import router as reportes_router
 from app.modules.usuarios.router import router as usuarios_router
@@ -82,6 +83,7 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
         clientes_router,
         domicilios_router,
         encargos_router,
+        pedidos_router,
     ):
         api.include_router(router)
     app.include_router(api)
