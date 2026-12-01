@@ -80,7 +80,7 @@ def login(
 @router.post(
     "/refresh",
     response_model=TokenSalida,
-    dependencies=[Depends(limitar("refresh", lambda: 60))],
+    dependencies=[Depends(limitar("refresh", lambda: obtener_config().refresh_limite_por_minuto))],
 )
 def refresh(
     response: Response,
