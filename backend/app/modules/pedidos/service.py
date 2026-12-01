@@ -17,11 +17,16 @@ from app.modules.auditoria.service import auditar
 from app.modules.auth.models import Usuario
 from app.modules.carta.models import Modificador, Producto
 from app.modules.configuracion import service as configuracion
+from app.modules.impresion import service as impresion
+from app.modules.impresion.models import TrabajoImpresion
 from app.modules.inventario import motor
 from app.modules.inventario.models import FaltanteInventario, Merma, MovimientoInventario
+from app.modules.pedidos import ticket
 from app.modules.pedidos.models import Comanda, Pedido, PedidoItem, PedidoItemModificador
 from app.modules.pedidos.schemas import (
+    ComandaCocina,
     ComandaSalida,
+    ItemCocina,
     ModificadorPedido,
     PedidoCobro,
     PedidoCrear,
@@ -36,6 +41,8 @@ from app.shared.errores import Conflicto, NoEncontrado, SinPermiso
 from app.shared.fechas import ahora
 
 REFERENCIA_ITEM = "pedido_item"
+SIGUIENTE = {"pendiente": "preparando", "preparando": "listo", "listo": "entregado"}
+MARCA_DE_TIEMPO = {"preparando": "preparando_en", "listo": "listo_en", "entregado": "entregado_en"}
 
 
 def obtener(db: Session, ctx: Contexto, pedido_id: uuid.UUID, bloquear: bool = False) -> Pedido:
@@ -46,6 +53,20 @@ def obtener(db: Session, ctx: Contexto, pedido_id: uuid.UUID, bloquear: bool = F
     if pedido is None:
         raise NoEncontrado("el pedido", pedido_id)
     return pedido
+
+
+def obtener_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID) -> Comanda:
+    comanda = db.get(Comanda, comanda_id)
+    if comanda is None or comanda.sede_id != ctx.sede_id:
+        raise NoEncontrado("la comanda", comanda_id)
+    return comanda
+
+
+def _imprimir(db: Session, ctx: Contexto, referencia_id: uuid.UUID, armar) -> None:
+    """Encola el ticket en la impresora POS con el papel configurado."""
+    impresora = configuracion.valor(db, ctx.sede_id, "impresora")
+    contenido = armar(impresora.papel, impresora.tabla_caracteres)
+    impresion.encolar_interno(db, ctx, "comanda", referencia_id, contenido)
 
 
 def _requerir_abierto(pedido: Pedido) -> None:
@@ -107,6 +128,9 @@ def _comanda(db: Session, ctx: Contexto, pedido: Pedido, items: list[ItemEntrada
         ]
         pedido.items.append(item)
     db.flush()
+    _imprimir(
+        db, ctx, comanda.id, lambda papel, tabla: ticket.comanda(db, ctx, comanda, papel, tabla)
+    )
     return comanda
 
 
@@ -215,6 +239,13 @@ def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos:
     item.quitado_destino = datos.destino
     item.quitado_por = ctx.usuario_id
     item.quitado_en = ahora()
+    comanda = db.get(Comanda, item.comanda_id)
+    # Si cocina ya lo empezó, sale un ANULADO para que no lo termine; si sigue pendiente, el
+    # tablero ya no lo muestra.
+    if comanda.estado in ("preparando", "listo"):
+        _imprimir(
+            db, ctx, comanda.id, lambda papel, tabla: ticket.anulacion(db, ctx, item, papel, tabla)
+        )
 
 
 def quitar_item(
@@ -291,6 +322,103 @@ def cobrar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, datos: PedidoCobro)
     return venta
 
 
+def avanzar_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID) -> ComandaCocina:
+    comanda = db.scalar(
+        select(Comanda)
+        .where(Comanda.id == comanda_id, Comanda.sede_id == ctx.sede_id)
+        .with_for_update()
+    )
+    if comanda is None:
+        raise NoEncontrado("la comanda", comanda_id)
+    if comanda.estado == "entregado":
+        raise Conflicto("COMANDA_ENTREGADA", "Esta comanda ya se entregó.")
+    antes = comanda.estado
+    comanda.estado = SIGUIENTE[antes]
+    setattr(comanda, MARCA_DE_TIEMPO[comanda.estado], ahora())
+    db.flush()
+    auditar(
+        db,
+        ctx,
+        "avanzar",
+        "comandas",
+        comanda.id,
+        antes={"estado": antes},
+        despues={"estado": comanda.estado},
+    )
+    return _cocina(db, [comanda])[0]
+
+
+def tablero(db: Session, ctx: Contexto) -> list[ComandaCocina]:
+    """Lo que cocina tiene por hacer: comandas sin entregar de pedidos vigentes, la más vieja
+    primero. Una comanda a la que le quitaron todo ya no aparece."""
+    comandas = db.scalars(
+        select(Comanda)
+        .join(Pedido, Pedido.id == Comanda.pedido_id)
+        .where(
+            Comanda.sede_id == ctx.sede_id,
+            Comanda.estado != "entregado",
+            Pedido.estado.in_(("abierto", "cobrado")),
+        )
+        .order_by(Comanda.creada_en, Comanda.numero)
+    ).all()
+    return [c for c in _cocina(db, comandas) if c.items]
+
+
+def _cocina(db: Session, comandas: list[Comanda]) -> list[ComandaCocina]:
+    items = db.scalars(
+        select(PedidoItem)
+        .where(PedidoItem.comanda_id.in_({c.id for c in comandas}), PedidoItem.estado == "activo")
+        .order_by(PedidoItem.orden)
+    ).all()
+    productos = dict(
+        db.execute(
+            select(Producto.id, Producto.nombre).where(
+                Producto.id.in_({i.producto_id for i in items})
+            )
+        ).all()
+    )
+    mods = dict(
+        db.execute(
+            select(Modificador.id, Modificador.nombre).where(
+                Modificador.id.in_({m.modificador_id for i in items for m in i.modificadores})
+            )
+        ).all()
+    )
+    pedidos = {c.pedido_id: c.pedido for c in comandas}
+    meseros = dict(
+        db.execute(
+            select(Usuario.id, Usuario.nombre).where(
+                Usuario.id.in_({p.usuario_id for p in pedidos.values()})
+            )
+        ).all()
+    )
+    por_comanda: dict[uuid.UUID, list[ItemCocina]] = defaultdict(list)
+    for i in items:
+        por_comanda[i.comanda_id].append(
+            ItemCocina(
+                id=i.id,
+                cantidad=i.cantidad,
+                producto=productos.get(i.producto_id, ""),
+                modificadores=[mods.get(m.modificador_id, "") for m in i.modificadores],
+                nota=i.nota,
+            )
+        )
+    return [
+        ComandaCocina(
+            id=c.id,
+            numero=c.numero,
+            estado=c.estado,
+            creada_en=c.creada_en,
+            pedido_id=c.pedido_id,
+            pedido_numero=pedidos[c.pedido_id].numero,
+            identificacion=pedidos[c.pedido_id].identificacion,
+            mesero=meseros.get(pedidos[c.pedido_id].usuario_id, ""),
+            items=por_comanda[c.id],
+        )
+        for c in comandas
+    ]
+
+
 # --- Consultas ------------------------------------------------------------------------------
 
 
@@ -301,9 +429,7 @@ def listar(db: Session, ctx: Contexto, estado: str | None) -> list[PedidoSalida]
     return [salida(db, p) for p in db.scalars(consulta.order_by(Pedido.fecha, Pedido.numero))]
 
 
-def salida(
-    db: Session, p: Pedido, trabajos: dict[uuid.UUID, uuid.UUID] | None = None
-) -> PedidoSalida:
+def salida(db: Session, p: Pedido) -> PedidoSalida:
     productos = dict(
         db.execute(
             select(Producto.id, Producto.nombre).where(
@@ -319,6 +445,14 @@ def salida(
         ).all()
     )
     numeros = {c.id: c.numero for c in p.comandas}
+    # La primera impresión de cada comanda (la que salió al enviarla).
+    trabajos: dict[uuid.UUID, uuid.UUID] = {}
+    for referencia, trabajo_id in db.execute(
+        select(TrabajoImpresion.referencia_id, TrabajoImpresion.id)
+        .where(TrabajoImpresion.referencia_id.in_(numeros), TrabajoImpresion.tipo == "comanda")
+        .order_by(TrabajoImpresion.creado_en.desc())
+    ):
+        trabajos[referencia] = trabajo_id
     activos = [i for i in p.items if i.estado == "activo"]
     return PedidoSalida(
         id=p.id,
@@ -363,7 +497,7 @@ def salida(
                 numero=c.numero,
                 estado=c.estado,
                 creada_en=c.creada_en,
-                trabajo_impresion_id=(trabajos or {}).get(c.id),
+                trabajo_impresion_id=trabajos.get(c.id),
             )
             for c in p.comandas
         ],

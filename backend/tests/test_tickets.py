@@ -87,3 +87,14 @@ def test_cierre_trae_arqueo_y_efectivo(cliente, admin, db, venta, metodos):
     assert "Ventas en efectivo" in completo
     assert "Faltó plata" in completo
     assert all(len(x) <= 32 for x in lineas)
+
+
+def test_comanda_cabe_en_58mm(cliente, admin, db, carta):
+    from app.modules.pedidos import service as pedidos
+    from app.modules.pedidos import ticket as ticket_pedido
+    from tests.fixtures_pedidos import items_mesa, tomar
+
+    p = tomar(cliente, admin, items_mesa(carta), "Mesa de la terraza junto a la ventana").json()
+    comanda = pedidos.obtener(db, CTX, uuid.UUID(p["id"])).comandas[0]
+    lineas = texto(ticket_pedido.comanda(db, CTX, comanda, "58mm", 19))
+    assert all(len(linea) <= 32 for linea in lineas), [x for x in lineas if len(x) > 32]

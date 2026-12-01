@@ -9,6 +9,7 @@ from app.core.deps import Contexto, requiere, requiere_alguno
 from app.core.idempotencia import Idempotencia, idempotencia
 from app.modules.pedidos import service
 from app.modules.pedidos.schemas import (
+    ComandaCocina,
     ItemsAgregar,
     PedidoCobro,
     PedidoCrear,
@@ -127,5 +128,30 @@ def cobrar_pedido(
         raise
     salida = ventas.salida(db, venta).model_dump(mode="json")
     idem.guardar(db, 201, salida)
+    db.commit()
+    return salida
+
+
+cocina = requiere("pedidos.preparar")
+
+
+@router.get("/comandas", response_model=list[ComandaCocina])
+def tablero_cocina(
+    activas: bool = Query(True, description="Solo lo que falta entregar"),
+    ctx: Contexto = Depends(cocina),
+    db: Session = Depends(obtener_db),
+):
+    """El tablero de cocina: comandas pendientes, en preparación y listas."""
+    return service.tablero(db, ctx)
+
+
+@router.post("/comandas/{comanda_id}/avanzar", response_model=ComandaCocina)
+def avanzar_comanda(
+    comanda_id: uuid.UUID,
+    ctx: Contexto = Depends(cocina),
+    db: Session = Depends(obtener_db),
+):
+    """Pendiente → preparando → listo → entregado, siempre hacia adelante."""
+    salida = service.avanzar_comanda(db, ctx, comanda_id)
     db.commit()
     return salida

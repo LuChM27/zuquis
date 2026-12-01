@@ -72,6 +72,28 @@ class ComandaSalida(BaseModel):
     trabajo_impresion_id: uuid.UUID | None = None
 
 
+class ItemCocina(BaseModel):
+    id: uuid.UUID
+    cantidad: Cantidad
+    producto: str
+    modificadores: list[str]
+    nota: str | None
+
+
+class ComandaCocina(BaseModel):
+    """Una tarjeta del tablero de cocina."""
+
+    id: uuid.UUID
+    numero: int
+    estado: str
+    creada_en: datetime
+    pedido_id: uuid.UUID
+    pedido_numero: int
+    identificacion: str
+    mesero: str
+    items: list[ItemCocina]
+
+
 class PedidoSalida(BaseModel):
     id: uuid.UUID
     numero: int
