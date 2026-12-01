@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from './api'
 
 /** Lo que se imprime en la impresora POS del local (#63). */
-export type TipoImpresion = 'comprobante' | 'cierre' | 'prueba'
+export type TipoImpresion = 'comprobante' | 'cierre' | 'prueba' | 'comanda' | 'orden_encargo'
 
 export interface TrabajoImpresion {
   id: string

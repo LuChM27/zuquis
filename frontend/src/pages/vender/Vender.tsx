@@ -10,6 +10,7 @@ import { agregar, calcular, carritoVacio, cuerpoVenta, editarLinea, pagosPara, q
 import { unir } from '../../lib/clases'
 import { aplicarContraste, contrasteAlto } from '../../lib/contraste'
 import { pesos } from '../../lib/formato'
+import { useEscritorio } from '../../lib/escritorio'
 import { useClaveIdempotencia } from '../../lib/idempotencia'
 import { carritoDesdePedido, cuerpoAgregar, cuerpoCobroPedido, cuerpoPedido, type Pedido } from '../../lib/pedidos'
 import type { Autorizacion, Categoria, MetodoPago, Producto, Venta } from '../../lib/tipos'
@@ -23,19 +24,6 @@ import { PanelVenta } from './PanelVenta'
 
 const SERVICIO = { local: 'En local', llevar: 'Para llevar', domicilio: 'Domicilio' }
 
-/** Escritorio (≥ 1024 px): panel de venta fijo a la derecha. En celular, hoja completa. */
-function useEscritorio(): boolean {
-  const consulta = '(min-width: 1024px)'
-  const [es, setEs] = useState(() => window.matchMedia?.(consulta).matches ?? true)
-  useEffect(() => {
-    const m = window.matchMedia?.(consulta)
-    if (!m) return
-    const alCambiar = () => setEs(m.matches)
-    m.addEventListener('change', alCambiar)
-    return () => m.removeEventListener('change', alCambiar)
-  }, [])
-  return es
-}
 
 export function Vender() {
   const caja = useCaja()

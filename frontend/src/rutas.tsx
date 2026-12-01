@@ -13,6 +13,8 @@ import { NoEncontrada, SeccionPendiente } from './pages/EnConstruccion'
 import { Ingresar } from './pages/Ingresar'
 import { Inventario } from './pages/inventario/Inventario'
 import { Inicio } from './pages/Inicio'
+import { Cocina } from './pages/pedidos/Cocina'
+import { Pedidos } from './pages/pedidos/Pedidos'
 import { Reportes } from './pages/reportes/Reportes'
 import { Vender } from './pages/vender/Vender'
 import { Ventas } from './pages/ventas/Ventas'
@@ -24,6 +26,8 @@ const PANTALLAS: Record<string, ReactNode> = {
   '/carta': <Carta />,
   '/compras': <Compras />,
   '/vender': <Vender />,
+  '/pedidos': <Pedidos />,
+  '/cocina': <Cocina />,
   '/ventas': <Ventas />,
   '/caja': <Caja />,
   '/gastos': <Gastos />,

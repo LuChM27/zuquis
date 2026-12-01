@@ -3,6 +3,8 @@ import {
   Box,
   Calendar,
   ChartColumn,
+  ChefHat,
+  ClipboardList,
   House,
   ReceiptText,
   ScrollText,
@@ -27,6 +29,8 @@ export interface Seccion {
 export const SECCIONES: Seccion[] = [
   { ruta: '/', nombre: 'Inicio', icono: House, permisos: ['reportes.ver'], fase: 4 },
   { ruta: '/vender', nombre: 'Vender', icono: ShoppingCart, permisos: ['ventas.crear'], fase: 2 },
+  { ruta: '/pedidos', nombre: 'Pedidos', icono: ClipboardList, permisos: ['pedidos.tomar', 'ventas.crear'], fase: 5 },
+  { ruta: '/cocina', nombre: 'Cocina', icono: ChefHat, permisos: ['pedidos.preparar'], fase: 5 },
   // Las ventas registradas no están en la barra de los mockups; se agregó aquí (decisión del 15/11/2026).
   {
     ruta: '/ventas',

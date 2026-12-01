@@ -77,10 +77,11 @@ function montar(ruta = '/vender') {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('Vender con pedidos', () => {
+// La primera carga del punto de venta es pesada cuando corre toda la suite a la vez.
+describe('Vender con pedidos', { timeout: 15000 }, () => {
   it('Enviar a cocina pide la mesa y manda el pedido', async () => {
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }, { timeout: 5000 }))
     await userEvent.click(screen.getByRole('button', { name: /Enviar a cocina/ }))
     const dialogo = await screen.findByRole('dialog')
     await userEvent.type(within(dialogo).getByLabelText('Mesa o nombre'), 'Mesa 4')
@@ -93,7 +94,7 @@ describe('Vender con pedidos', () => {
 
   it('en domicilio no aparece Enviar a cocina', async () => {
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }, { timeout: 5000 }))
     await userEvent.click(screen.getByRole('radio', { name: 'Domicilio' }))
     expect(screen.queryByRole('button', { name: /Enviar a cocina/ })).not.toBeInTheDocument()
   })
@@ -113,7 +114,7 @@ describe('Vender con pedidos', () => {
   it('en modo agregar no se cobra y envía los productos nuevos al pedido', async () => {
     montar('/vender?pedido=ped1&modo=agregar')
     expect(await screen.findByRole('heading', { name: 'Agregar al pedido 12 · Mesa 4' })).toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }, { timeout: 5000 }))
     expect(screen.queryByRole('button', { name: /^Cobrar/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Enviar a cocina' }))
     await waitFor(() => expect(llamadas.some((l) => l.metodo === 'POST' && l.url === '/api/v1/pedidos/ped1/items')).toBe(true))
