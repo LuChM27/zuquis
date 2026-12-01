@@ -30,6 +30,8 @@ export interface LineaCarrito {
   adiciones: AdicionCarrito[]
   nota: string
   descuento: DescuentoEntrada | null
+  /** Línea que viene de un pedido abierto (#64): ya se pidió, solo se cobra. */
+  pedidoItemId?: string
 }
 
 /** A quién se le vende y, si es a domicilio, quién lo lleva y a dónde (RF-13). */

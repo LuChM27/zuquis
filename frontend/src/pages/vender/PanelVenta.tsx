@@ -1,4 +1,4 @@
-import { Gift, Minus, Plus, Trash2 } from 'lucide-react'
+import { ChefHat, Gift, Minus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CampoDinero } from '../../components/CampoDinero'
 import { alternarRegalo, calcular, esRegalo, pagosPara, quitarLinea, type Carrito } from '../../lib/carrito'
@@ -38,6 +38,10 @@ export function PanelVenta({
   alPropina,
   alCobrar,
   cobrando,
+  modo = 'venta',
+  titulo,
+  alEnviarCocina,
+  enviando = false,
 }: {
   numero: number | undefined
   carrito: Carrito
@@ -50,6 +54,15 @@ export function PanelVenta({
   alPropina: () => void
   alCobrar: () => void
   cobrando: boolean
+  /**
+   * venta: lo de siempre (más "Enviar a cocina" en local o para llevar, #64).
+   * agregar: productos nuevos para un pedido abierto; sin cobro.
+   * cobrar: la cuenta de un pedido; los productos ya se pidieron y no se editan.
+   */
+  modo?: 'venta' | 'agregar' | 'cobrar'
+  titulo?: string
+  alEnviarCocina?: () => void
+  enviando?: boolean
 }) {
   const reloj = useHora()
   const t = calcular(carrito)
@@ -80,11 +93,12 @@ export function PanelVenta({
     <div className="flex min-h-full flex-col px-5 pt-6 pb-5 lg:px-[34px] lg:pt-[42px] lg:pb-[30px]">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-serif text-[34px] leading-none font-medium">
-          Venta n.º {numero !== undefined ? String(numero).padStart(4, '0') : '—'}
+          {titulo ?? `Venta n.º ${numero !== undefined ? String(numero).padStart(4, '0') : '—'}`}
         </h2>
         <span className="text-[15px] text-cafe-suave">{reloj}</span>
       </div>
 
+      {modo === 'venta' && (
       <div role="radiogroup" aria-label="Tipo de servicio" className="mt-6 grid grid-cols-3 gap-1 rounded-[14px] bg-rosa-suave p-1">
         {SERVICIOS.map((s) => (
           <button
@@ -102,8 +116,9 @@ export function PanelVenta({
           </button>
         ))}
       </div>
+      )}
 
-      {carrito.tipoServicio === 'domicilio' && (
+      {modo === 'venta' && carrito.tipoServicio === 'domicilio' && (
         <div className="mt-4 grid gap-3 rounded-[14px] border border-linea p-4">
           <SelectorCliente
             opcional
@@ -135,7 +150,27 @@ export function PanelVenta({
       )}
 
       {carrito.lineas.length === 0 ? (
-        <p className="py-10 text-center text-cafe-medio">Toca un producto para agregarlo a la venta.</p>
+        <p className="py-10 text-center text-cafe-medio">
+          {modo === 'agregar' ? 'Toca un producto para agregarlo al pedido.' : 'Toca un producto para agregarlo a la venta.'}
+        </p>
+      ) : modo === 'cobrar' ? (
+        <ul aria-label="Productos del pedido" className="mt-3">
+          {carrito.lineas.map((l, i) => {
+            const tl = t.lineas[i]
+            const detalle = [...l.adiciones.map((a) => `+ ${a.nombre}`), l.nota].filter(Boolean).join(' · ')
+            return (
+              <li key={l.id} aria-label={l.producto.nombre} className="flex items-start gap-3 border-b border-linea py-3">
+                <span className="w-8 shrink-0 text-[17px] font-semibold">{l.cantidad} ×</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] leading-snug font-semibold [overflow-wrap:anywhere]">{l.producto.nombre}</span>
+                  {detalle && <span className="mt-0.5 block text-sm text-cafe-suave">{detalle}</span>}
+                  {tl.descuento > 0 && <span className="mt-0.5 block text-sm text-peligro-texto">Descuento −{pesos(tl.descuento)}</span>}
+                </span>
+                <span className="shrink-0 text-right text-[17px] font-semibold">{pesos(tl.neto)}</span>
+              </li>
+            )
+          })}
+        </ul>
       ) : (
         <ul aria-label="Productos de la venta" className="mt-3">
           {carrito.lineas.map((l, i) => {
@@ -205,6 +240,7 @@ export function PanelVenta({
         </ul>
       )}
 
+      {modo !== 'agregar' && (
       <div className="mt-4 flex gap-4 text-[15px] font-semibold text-fucsia">
         <button type="button" onClick={alDescuento} disabled={carrito.lineas.length === 0} className="hover:underline disabled:opacity-50">
           {carrito.descuento ? 'Cambiar descuento' : 'Agregar descuento'}
@@ -213,6 +249,7 @@ export function PanelVenta({
           {t.propina ? 'Cambiar propina' : 'Agregar propina'}
         </button>
       </div>
+      )}
 
       <dl className="mt-4 grid gap-2.5 border-b border-linea pb-4 text-[16px]">
         <div className={fila}>
@@ -243,14 +280,16 @@ export function PanelVenta({
         )}
       </dl>
 
+      {modo !== 'agregar' && (
       <div className="mt-5 flex items-center justify-between gap-3">
         <p className="text-[17px] font-semibold">Total a cobrar</p>
         <p className="font-serif text-[48px] leading-none font-semibold" aria-live="polite">
           {pesos(t.cobrar)}
         </p>
       </div>
+      )}
 
-      {t.cobrar > 0 && (
+      {modo !== 'agregar' && t.cobrar > 0 && (
         <fieldset className="mt-5">
           <legend className="text-[16px] font-semibold">Cómo paga</legend>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -311,6 +350,29 @@ export function PanelVenta({
       )}
 
       <div className="mt-auto pt-6">
+        {modo === 'agregar' ? (
+          <button
+            type="button"
+            onClick={alEnviarCocina}
+            disabled={carrito.lineas.length === 0 || enviando}
+            className="flex h-[62px] w-full items-center justify-center gap-2 rounded-[16px] bg-fucsia text-[20px] font-bold text-white transition-colors hover:bg-fucsia-oscuro disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <ChefHat aria-hidden className="size-6" strokeWidth={1.8} />
+            {enviando ? 'Enviando…' : 'Enviar a cocina'}
+          </button>
+        ) : (
+          <>
+        {modo === 'venta' && alEnviarCocina && carrito.tipoServicio !== 'domicilio' && (
+          <button
+            type="button"
+            onClick={alEnviarCocina}
+            disabled={carrito.lineas.length === 0 || enviando || cobrando}
+            className="mb-2.5 flex h-[54px] w-full items-center justify-center gap-2 rounded-[16px] border border-dorado-borde bg-blanco text-[17px] font-semibold text-cafe transition-colors hover:bg-crema disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <ChefHat aria-hidden className="size-5" strokeWidth={1.8} />
+            {enviando ? 'Enviando…' : 'Enviar a cocina (cobrar después)'}
+          </button>
+        )}
         {bloqueo && carrito.lineas.length > 0 && <p className="mb-2 text-sm text-cafe-medio">{bloqueo}</p>}
         <button
           type="button"
@@ -320,6 +382,8 @@ export function PanelVenta({
         >
           {cobrando ? 'Cobrando…' : `Cobrar ${pesos(t.cobrar)}`}
         </button>
+          </>
+        )}
       </div>
     </div>
   )

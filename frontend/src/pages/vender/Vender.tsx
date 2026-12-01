@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Contrast } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Tarjeta, TituloTarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
@@ -11,11 +11,13 @@ import { unir } from '../../lib/clases'
 import { aplicarContraste, contrasteAlto } from '../../lib/contraste'
 import { pesos } from '../../lib/formato'
 import { useClaveIdempotencia } from '../../lib/idempotencia'
+import { carritoDesdePedido, cuerpoAgregar, cuerpoCobroPedido, cuerpoPedido, type Pedido } from '../../lib/pedidos'
 import type { Autorizacion, Categoria, MetodoPago, Producto, Venta } from '../../lib/tipos'
 import { FormAbrirCaja } from '../caja/AbrirCaja'
 import { useCaja } from '../caja/usarCaja'
 import { Catalogo } from './Catalogo'
 import { DialogoAutorizacion, DialogoDescuento, DialogoLinea, DialogoPropina, VentaRegistrada } from './Dialogos'
+import { DialogoMesa } from './DialogoMesa'
 import { cobroVacio, type Cobro } from './logica'
 import { PanelVenta } from './PanelVenta'
 
@@ -40,12 +42,33 @@ export function Vender() {
   if (caja.isPending) return <p className="p-10 text-cafe-medio">Cargando…</p>
   if (caja.isError) return <p className="p-10 text-peligro-texto">No pudimos revisar la caja. Recarga la página.</p>
   if (!caja.data.abierta) return <CajaCerrada />
-  return <PuntoDeVenta />
+  return <ConPedido />
 }
 
-function PuntoDeVenta() {
+/**
+ * ?pedido=<id>&modo=agregar|cobrar (#64): el mismo punto de venta sirve para agregar productos
+ * a un pedido abierto o para cobrarlo. Sin pedido, es una venta normal.
+ */
+function ConPedido() {
+  const [params] = useSearchParams()
+  const pedidoId = params.get('pedido')
+  const modo = params.get('modo') === 'cobrar' ? 'cobrar' : 'agregar'
+  const pedido = useQuery({
+    queryKey: ['pedidos', pedidoId],
+    queryFn: () => api<Pedido>(`/pedidos/${pedidoId}`),
+    enabled: pedidoId !== null,
+  })
+  if (pedidoId === null) return <PuntoDeVenta />
+  if (pedido.isPending) return <p className="p-10 text-cafe-medio">Cargando el pedido…</p>
+  if (pedido.isError) return <p className="p-10 text-peligro-texto">No pudimos cargar el pedido. Vuelve a Pedidos.</p>
+  return <PuntoDeVenta key={`${pedidoId}-${modo}`} pedido={pedido.data} modo={modo} />
+}
+
+function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'venta' | 'agregar' | 'cobrar' }) {
   const escritorio = useEscritorio()
+  const navegar = useNavigate()
   const { avisar } = useAvisos()
+  const { puede } = useSesion()
   const clienteQuery = useQueryClient()
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/categorias') })
   const productos = useQuery({ queryKey: ['productos', 'pos'], queryFn: () => api<Producto[]>('/productos') })
@@ -56,7 +79,10 @@ function PuntoDeVenta() {
     refetchInterval: 30_000,
   })
 
-  const [carrito, setCarrito] = useState<Carrito>(() => carritoVacio())
+  const [carrito, setCarrito] = useState<Carrito>(() =>
+    pedido && modo === 'cobrar' ? carritoDesdePedido(pedido) : carritoVacio(pedido?.tipo_servicio),
+  )
+  const [pidiendoMesa, setPidiendoMesa] = useState(false)
   const [cobro, setCobro] = useState<Cobro>(cobroVacio)
   const [busqueda, setBusqueda] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -85,6 +111,10 @@ function PuntoDeVenta() {
         ...p,
         recibido: efectivo.has(p.metodoId) ? cobro.recibido : null,
       }))
+      if (pedido) {
+        const cuerpo = { ...cuerpoCobroPedido(carrito, pagos), autorizacion }
+        return api<Venta>(`/pedidos/${pedido.id}/cobrar`, { method: 'POST', json: cuerpo, idempotencia: clave.para(cuerpo) })
+      }
       const cuerpo = { ...cuerpoVenta(carrito, pagos), autorizacion }
       return api<Venta>('/ventas', { method: 'POST', json: cuerpo, idempotencia: clave.para(cuerpo) })
     },
@@ -98,8 +128,15 @@ function PuntoDeVenta() {
       void clienteQuery.invalidateQueries({ queryKey: ['ventas', 'proximo-numero'] })
       void clienteQuery.invalidateQueries({ queryKey: ['productos'] })
       void clienteQuery.invalidateQueries({ queryKey: ['caja'] })
+      void clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
     },
     onError: (e) => {
+      if (e instanceof ErrorApi && e.codigo === 'PEDIDO_NO_ABIERTO') {
+        avisar(e.message, 'error')
+        void clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
+        navegar('/pedidos')
+        return
+      }
       if (e instanceof ErrorApi && e.codigo === 'DESCUENTO_REQUIERE_AUTORIZACION') {
         setPidiendoAutorizacion(true)
         return
@@ -109,6 +146,37 @@ function PuntoDeVenta() {
       avisar(
         e instanceof ErrorApi && e.codigo === 'SIN_CONEXION'
           ? 'Sin conexión: la venta no se confirmó. Toca Cobrar de nuevo; no se cobrará dos veces.'
+          : e.message,
+        'error',
+      )
+    },
+  })
+
+  // Enviar a cocina: abre un pedido nuevo o agrega una comanda al pedido abierto.
+  const claveCocina = useClaveIdempotencia()
+  const enviarCocina = useMutation({
+    mutationFn: (identificacion: string | null) => {
+      const ruta = pedido ? `/pedidos/${pedido.id}/items` : '/pedidos'
+      const cuerpo = pedido ? cuerpoAgregar(carrito) : cuerpoPedido(carrito, identificacion ?? '')
+      return api<Pedido>(ruta, { method: 'POST', json: cuerpo, idempotencia: claveCocina.para(cuerpo) })
+    },
+    onSuccess: (p) => {
+      claveCocina.olvidar()
+      setPidiendoMesa(false)
+      setHojaAbierta(false)
+      setCarrito(carritoVacio(carrito.tipoServicio))
+      void clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
+      void clienteQuery.invalidateQueries({ queryKey: ['productos'] })
+      if (pedido) {
+        avisar(`Se agregó al pedido ${p.numero}.`, 'exito')
+        navegar(`/pedidos?abierto=${p.id}`)
+      } else avisar(`Pedido ${p.numero} enviado a cocina.`, 'exito')
+    },
+    onError: (e) => {
+      if (e instanceof ErrorApi && e.codigo === 'PEDIDO_NO_ABIERTO') navegar('/pedidos')
+      avisar(
+        e instanceof ErrorApi && e.codigo === 'SIN_CONEXION'
+          ? 'Sin conexión: el pedido no se confirmó. Toca Enviar de nuevo; no saldrá dos veces.'
           : e.message,
         'error',
       )
@@ -131,6 +199,14 @@ function PuntoDeVenta() {
       alPropina={() => setEditandoPropina(true)}
       alCobrar={() => vender.mutate(null)}
       cobrando={vender.isPending}
+      modo={modo}
+      titulo={
+        pedido
+          ? `${modo === 'cobrar' ? 'Cobrar pedido' : 'Agregar al pedido'} ${pedido.numero} · ${pedido.identificacion}`
+          : undefined
+      }
+      alEnviarCocina={pedido ? () => enviarCocina.mutate(null) : puede('pedidos.tomar') ? () => setPidiendoMesa(true) : undefined}
+      enviando={enviarCocina.isPending}
     />
   )
 
@@ -156,7 +232,17 @@ function PuntoDeVenta() {
   return (
     <div className="lg:flex lg:min-h-dvh">
       <div className="min-w-0 flex-1 px-4 pt-5 pb-32 lg:px-[37px] lg:pt-10 lg:pb-10">
-        {productos.isPending || categorias.isPending ? (
+        {modo === 'cobrar' && pedido ? (
+          <div className="grid gap-2">
+            <Link to="/pedidos" className="flex items-center gap-2 text-[15px] font-semibold text-fucsia hover:underline">
+              <ArrowLeft aria-hidden className="size-4" strokeWidth={1.8} />
+              Volver a pedidos
+            </Link>
+            <p className="max-w-[60ch] text-cafe-medio">
+              Los productos ya se pidieron y salieron del inventario. Para cambiarlos, quítalos o agrégalos desde Pedidos.
+            </p>
+          </div>
+        ) : productos.isPending || categorias.isPending ? (
           <p className="text-cafe-medio">Cargando la carta…</p>
         ) : (
           <Catalogo
@@ -192,7 +278,7 @@ function PuntoDeVenta() {
                   </span>
                   <span className="block text-[22px] leading-tight font-bold">{pesos(t.cobrar)}</span>
                 </span>
-                <span className="text-[19px] font-bold">Ver y cobrar</span>
+                <span className="text-[19px] font-bold">{modo === 'agregar' ? 'Ver y enviar' : 'Ver y cobrar'}</span>
               </button>
             </div>
           )}
@@ -230,7 +316,19 @@ function PuntoDeVenta() {
         ocupado={vender.isPending}
         error={vender.error instanceof ErrorApi && vender.error.codigo === 'AUTORIZACION_INVALIDA' ? vender.error.message : undefined}
       />
-      <VentaRegistrada venta={registrada} alCerrar={() => setRegistrada(null)} />
+      <DialogoMesa
+        abierto={pidiendoMesa}
+        alCerrar={() => setPidiendoMesa(false)}
+        alEnviar={(identificacion) => enviarCocina.mutate(identificacion)}
+        enviando={enviarCocina.isPending}
+      />
+      <VentaRegistrada
+        venta={registrada}
+        alCerrar={() => {
+          setRegistrada(null)
+          if (pedido) navegar('/pedidos')
+        }}
+      />
     </div>
   )
 }
