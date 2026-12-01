@@ -28,6 +28,7 @@ class Configuracion(BaseSettings):
     login_max_intentos: int = 5
     login_bloqueo_minutos: int = 15
     login_limite_por_minuto: int = 20
+    refresh_limite_por_minuto: int = 60
 
     zona_horaria: str = "America/Bogota"
     # Hora local (HH:MM) de las tareas nocturnas: verificación de inventario y limpieza.
