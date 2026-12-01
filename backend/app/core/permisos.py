@@ -30,6 +30,9 @@ CATALOGO: tuple[DefPermiso, ...] = (
     DefPermiso("caja.abrir", "Abrir caja"),
     DefPermiso("caja.cerrar", "Cerrar caja con arqueo"),
     DefPermiso("caja.movimientos", "Registrar entradas y salidas manuales de caja"),
+    # Pedidos y comandas
+    DefPermiso("pedidos.tomar", "Tomar pedidos, agregar y quitar productos de los propios"),
+    DefPermiso("pedidos.preparar", "Mover el estado de las comandas en cocina"),
     # Encargos y clientes
     DefPermiso("encargos.crear", "Crear encargos y recibir abonos"),
     DefPermiso("encargos.anular_abono", "Anular abonos"),
@@ -87,12 +90,20 @@ ROLES_BASE: tuple[DefRolBase, ...] = (
                 "caja.abrir",
                 "caja.cerrar",
                 "caja.movimientos",
+                "pedidos.tomar",
+                "pedidos.preparar",
                 "encargos.crear",
                 "clientes.gestionar",
                 "gastos.crear_caja",
                 "reportes.ver_caja_propia",
             }
         ),
+    ),
+    DefRolBase(
+        "mesero",
+        "Mesero",
+        "Toma pedidos y los cobra",
+        frozenset({"pedidos.tomar", "ventas.crear", "descuentos.aplicar", "clientes.gestionar"}),
     ),
     DefRolBase(
         "produccion",
@@ -103,6 +114,7 @@ ROLES_BASE: tuple[DefRolBase, ...] = (
                 "compras.crear",
                 "proveedores.gestionar",
                 "produccion.crear",
+                "pedidos.preparar",
                 "inventario.ver",
                 "inventario.merma",
                 "insumos.gestionar",

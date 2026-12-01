@@ -25,7 +25,13 @@ def test_sin_permiso_responde_403(cliente, crear_usuario, login):
 
 def test_roles_base_por_defecto(cliente, admin):
     roles = {r["nombre"]: r for r in cliente.get("/api/v1/roles", headers=admin).json()}
-    assert set(roles) >= {"Dueño / Admin", "Cajero / Vendedor", "Producción / Cocina", "Contador"}
+    assert set(roles) >= {
+        "Dueño / Admin",
+        "Cajero / Vendedor",
+        "Mesero",
+        "Producción / Cocina",
+        "Contador",
+    }
     assert all(roles[n]["es_base"] for n in roles if n != "x")
     assert "inventario.ajustar" not in roles["Producción / Cocina"]["permisos"]
     assert "reportes.exportar" in roles["Contador"]["permisos"]
@@ -33,7 +39,7 @@ def test_roles_base_por_defecto(cliente, admin):
 
 def test_crear_editar_y_duplicar_rol_queda_auditado(cliente, admin, db):
     r = cliente.post(
-        "/api/v1/roles", headers=admin, json={"nombre": "Mesero", "permisos": ["ventas.crear"]}
+        "/api/v1/roles", headers=admin, json={"nombre": "Ayudante", "permisos": ["ventas.crear"]}
     )
     assert r.status_code == 201
     rol_id = r.json()["id"]
@@ -45,7 +51,7 @@ def test_crear_editar_y_duplicar_rol_queda_auditado(cliente, admin, db):
     assert r.json()["permisos"] == ["clientes.gestionar", "ventas.crear"]
     r = cliente.post(f"/api/v1/roles/{rol_id}/duplicar", headers=admin)
     assert r.status_code == 201
-    assert r.json()["nombre"] == "Mesero (copia)"
+    assert r.json()["nombre"] == "Ayudante (copia)"
 
     cambio = db.scalar(
         select(Auditoria).where(

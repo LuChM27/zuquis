@@ -81,11 +81,11 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "estado IN ('pendiente', 'imprimiendo', 'impreso', 'fallido')",
-            name="ck_trabajos_impresion_estado",
+            name=op.f("ck_trabajos_impresion_estado"),
         ),
         sa.CheckConstraint(
             "tipo IN ('comprobante', 'cierre', 'prueba', 'comanda')",
-            name="ck_trabajos_impresion_tipo",
+            name=op.f("ck_trabajos_impresion_tipo"),
         ),
     )
     op.create_index("ix_trabajos_impresion_sede_id", "trabajos_impresion", ["sede_id"])

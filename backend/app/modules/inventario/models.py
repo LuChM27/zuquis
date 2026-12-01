@@ -24,7 +24,13 @@ TIPOS_MOVIMIENTO = (
     "ajuste",
     "reverso_anulacion",
 )
-MOTIVOS_MERMA = ("vencido", "danado", "error_preparacion", "degustacion")
+MOTIVOS_MERMA = (
+    "vencido",
+    "danado",
+    "error_preparacion",
+    "degustacion",
+    "pedido_cancelado",
+)
 
 
 def _en(columna: str, valores: tuple[str, ...]) -> str:
