@@ -49,7 +49,15 @@ function ConPedido() {
   if (pedidoId === null) return <PuntoDeVenta />
   if (pedido.isPending) return <p className="p-10 text-cafe-medio">Cargando el pedido…</p>
   if (pedido.isError) return <p className="p-10 text-peligro-texto">No pudimos cargar el pedido. Vuelve a Pedidos.</p>
-  return <PuntoDeVenta key={`${pedidoId}-${modo}`} pedido={pedido.data} modo={modo} />
+  // Al cobrar, si el pedido cambia (el mesero agregó o quitó algo), la cuenta se arma de nuevo.
+  const firma =
+    modo === 'cobrar'
+      ? pedido.data.items
+          .filter((i) => i.estado === 'activo')
+          .map((i) => `${i.id}:${i.subtotal}`)
+          .join(',')
+      : ''
+  return <PuntoDeVenta key={`${pedidoId}-${modo}-${firma}`} pedido={pedido.data} modo={modo} />
 }
 
 function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'venta' | 'agregar' | 'cobrar' }) {
@@ -119,6 +127,11 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
       void clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
     },
     onError: (e) => {
+      if (pedido && e instanceof ErrorApi && e.codigo === 'PAGOS_NO_CUADRAN') {
+        avisar('El pedido cambió mientras cobrabas: revisa el total y cobra de nuevo.', 'error')
+        void clienteQuery.invalidateQueries({ queryKey: ['pedidos', pedido.id] })
+        return
+      }
       if (e instanceof ErrorApi && e.codigo === 'PEDIDO_NO_ABIERTO') {
         avisar(e.message, 'error')
         void clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })

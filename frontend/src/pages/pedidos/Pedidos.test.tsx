@@ -119,6 +119,8 @@ describe('Cocina', () => {
     RESPUESTAS['/api/v1/comandas?activas=true'] = [{ ...COMANDA, estado: 'preparando' }]
     await userEvent.click(within(pendientes).getByRole('button', { name: 'Empezar pedido 12' }))
     await waitFor(() => expect(llamadas.some((l) => l.metodo === 'POST' && l.url === '/api/v1/comandas/c1/avanzar')).toBe(true))
+    // Dice desde qué estado la vio: un segundo toque no la salta a Listo.
+    expect(llamadas.find((l) => l.url === '/api/v1/comandas/c1/avanzar')?.cuerpo).toEqual({ desde: 'pendiente' })
     const preparando = screen.getByRole('region', { name: /Preparando/ })
     expect(await within(preparando).findByText('Mesa 4')).toBeInTheDocument()
     RESPUESTAS['/api/v1/comandas?activas=true'] = [COMANDA]

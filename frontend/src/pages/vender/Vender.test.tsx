@@ -33,6 +33,8 @@ const RESPUESTAS: Record<string, unknown> = {
 }
 
 const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = []
+/** Respuestas con error, por "MÉTODO url". */
+const ERRORES: Record<string, { status: number; codigo: string; mensaje: string }> = {}
 
 const sesion: Sesion = {
   estado: {
@@ -53,6 +55,8 @@ function montar(ruta = '/vender') {
     vi.fn(async (url: string, init?: RequestInit) => {
       const metodo = init?.method ?? 'GET'
       llamadas.push({ metodo, url, cuerpo: init?.body ? JSON.parse(String(init.body)) : null })
+      const error = ERRORES[`${metodo} ${url}`]
+      if (error) return new Response(JSON.stringify({ codigo: error.codigo, mensaje: error.mensaje, detalle: {} }), { status: error.status })
       const cuerpo = RESPUESTAS[`${metodo} ${url}`] ?? RESPUESTAS[url] ?? {}
       return new Response(JSON.stringify(cuerpo), { status: metodo === 'POST' ? 201 : 200 })
     }),
@@ -109,6 +113,20 @@ describe('Vender con pedidos', { timeout: 15000 }, () => {
     await waitFor(() => expect(llamadas.some((l) => l.metodo === 'POST' && l.url === '/api/v1/pedidos/ped1/cobrar')).toBe(true))
     const cobro = llamadas.find((l) => l.url === '/api/v1/pedidos/ped1/cobrar')
     expect(cobro?.cuerpo).toMatchObject({ pagos: [{ metodo_pago_id: 'ef', monto: 16000 }] })
+  })
+
+  it('si el pedido cambió mientras se cobraba, recarga la cuenta y lo avisa', async () => {
+    ERRORES['POST /api/v1/pedidos/ped1/cobrar'] = { status: 422, codigo: 'PAGOS_NO_CUADRAN', mensaje: 'Los pagos no suman lo que se cobra.' }
+    montar('/vender?pedido=ped1&modo=cobrar')
+    await userEvent.click(await screen.findByRole('button', { name: 'Efectivo' }))
+    // Mientras tanto el mesero agregó una soda.
+    const soda = { ...PEDIDO.items[0], id: 'i2', producto_id: 'p2', producto: 'Soda frutos rojos', precio_unitario: 12000, bruto: 12000, subtotal: 12000 }
+    RESPUESTAS['/api/v1/pedidos/ped1'] = { ...PEDIDO, total: 28000, items: [...PEDIDO.items, soda] }
+    await userEvent.click(screen.getByRole('button', { name: /Cobrar \$\s?16\.000/ }))
+    expect(await screen.findByText('El pedido cambió mientras cobrabas: revisa el total y cobra de nuevo.')).toBeInTheDocument()
+    expect(await screen.findByRole('listitem', { name: 'Soda frutos rojos' })).toBeInTheDocument()
+    delete ERRORES['POST /api/v1/pedidos/ped1/cobrar']
+    RESPUESTAS['/api/v1/pedidos/ped1'] = PEDIDO
   })
 
   it('en modo agregar no se cobra y envía los productos nuevos al pedido', async () => {

@@ -26,8 +26,14 @@ def trabajos(db, tipo="comanda") -> list[TrabajoImpresion]:
     ).all()
 
 
-def avanzar(cliente, headers, comanda_id):
-    return cliente.post(f"{API}/comandas/{comanda_id}/avanzar", headers=headers)
+def avanzar(cliente, headers, comanda_id, desde=None):
+    """Avanza desde el estado que se ve en el tablero (por defecto, el que tiene ahora)."""
+    if desde is None:
+        tablero = cliente.get(f"{API}/comandas?activas=true", headers=headers).json()
+        desde = next((c["estado"] for c in tablero if c["id"] == comanda_id), "listo")
+    return cliente.post(
+        f"{API}/comandas/{comanda_id}/avanzar", headers=headers, json={"desde": desde}
+    )
 
 
 def test_crear_pedido_encola_comanda_sin_precios(cliente, admin, db, carta):
@@ -50,10 +56,12 @@ def test_adicion_marca_ADICION(cliente, admin, db, carta):
     assert "Malteada" not in segunda
 
 
-def test_quitar_de_comanda_en_preparacion_imprime_ANULADO(cliente, admin, db, carta):
+def test_quitar_de_comanda_impresa_imprime_ANULADO(cliente, admin, db, carta):
+    """La comanda ya salió en papel: aunque siga pendiente, cocina debe saber que no va."""
     p = tomar(cliente, admin, items_mesa(carta)).json()
     quitar(cliente, admin, p["id"], p["items"][1]["id"], "inventario")
-    assert len(trabajos(db)) == 1  # seguía pendiente: cocina ni lo empezó
+    assert len(trabajos(db)) == 2
+    assert "ANULADO" in texto(trabajos(db)[-1].contenido)
     p = agregar(
         cliente, admin, p["id"], [{"producto_id": carta["soda"]["id"], "cantidad": "1"}]
     ).json()
@@ -70,6 +78,17 @@ def test_avanzar_estados_en_orden_y_409_al_final(cliente, admin, carta):
     assert estados == ["preparando", "listo", "entregado"]
     r = avanzar(cliente, admin, comanda)
     assert (r.status_code, r.json()["codigo"]) == (409, "COMANDA_ENTREGADA")
+
+
+def test_doble_toque_no_salta_estados(cliente, admin, carta):
+    """Dos toques (o dos cocineros) sobre "Empezar": el segundo no la pasa a lista."""
+    p = tomar(cliente, admin, items_mesa(carta)).json()
+    comanda = p["comandas"][0]["id"]
+    assert avanzar(cliente, admin, comanda, "pendiente").json()["estado"] == "preparando"
+    r = avanzar(cliente, admin, comanda, "pendiente")
+    assert (r.status_code, r.json()["codigo"]) == (409, "COMANDA_CAMBIO")
+    tablero = cliente.get(f"{API}/comandas?activas=true", headers=admin).json()
+    assert tablero[0]["estado"] == "preparando"
 
 
 def test_tablero_oculta_entregadas_y_vacias(cliente, admin, carta):

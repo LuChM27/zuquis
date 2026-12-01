@@ -27,7 +27,8 @@ export function Cocina() {
     refetchInterval: 5000,
   })
   const avanzar = useMutation({
-    mutationFn: (c: ComandaCocina) => api<ComandaCocina>(`/comandas/${c.id}/avanzar`, { method: 'POST' }),
+    // Manda el estado que se veía: un doble toque no salta de Preparando a Entregado.
+    mutationFn: (c: ComandaCocina) => api<ComandaCocina>(`/comandas/${c.id}/avanzar`, { method: 'POST', json: { desde: c.estado } }),
     // Se mueve de inmediato; si el servidor lo rechaza, vuelve a como estaba.
     onMutate: async (c) => {
       await clienteQuery.cancelQueries({ queryKey: CLAVE })
@@ -46,6 +47,9 @@ export function Cocina() {
     onSettled: () => void clienteQuery.invalidateQueries({ queryKey: CLAVE }),
   })
 
+  // Mientras se guarda un cambio, los botones no responden: en celular la tarjeta siguiente
+  // sube bajo el dedo y un segundo toque avanzaría otra comanda.
+  const ocupada = avanzar.isPending
   const lista = comandas.data ?? []
   const de = (estado: Columna) => lista.filter((c) => c.estado === estado)
 
@@ -59,7 +63,7 @@ export function Cocina() {
       ) : escritorio ? (
         <div className="grid grid-cols-3 items-start gap-4">
           {COLUMNAS.map((estado) => (
-            <ColumnaCocina key={estado} estado={estado} comandas={de(estado)} alAvanzar={(c) => avanzar.mutate(c)} />
+            <ColumnaCocina key={estado} estado={estado} comandas={de(estado)} alAvanzar={(c) => avanzar.mutate(c)} ocupada={ocupada} />
           ))}
         </div>
       ) : (
@@ -71,7 +75,7 @@ export function Cocina() {
             alCambiar={setPestana}
           />
           <div className="mt-4">
-            <ColumnaCocina estado={pestana} comandas={de(pestana)} alAvanzar={(c) => avanzar.mutate(c)} sinTitulo />
+            <ColumnaCocina estado={pestana} comandas={de(pestana)} alAvanzar={(c) => avanzar.mutate(c)} ocupada={ocupada} sinTitulo />
           </div>
         </>
       )}
@@ -83,16 +87,18 @@ function ColumnaCocina({
   estado,
   comandas,
   alAvanzar,
+  ocupada,
   sinTitulo,
 }: {
   estado: Columna
   comandas: ComandaCocina[]
   alAvanzar: (c: ComandaCocina) => void
+  ocupada: boolean
   sinTitulo?: boolean
 }) {
   const titulo = `${ETIQUETA_ESTADO_COMANDA[estado]} (${comandas.length})`
   return (
-    <section aria-label={titulo} className="grid min-w-0 gap-3">
+    <section aria-label={titulo} className="grid min-w-0 grid-cols-1 gap-3">
       {!sinTitulo && <h2 className="font-serif text-[26px] font-medium">{titulo}</h2>}
       {comandas.length === 0 && <p className="rounded-tarjeta border border-dashed border-dorado-claro p-5 text-center text-cafe-medio">Nada por aquí.</p>}
       {comandas.map((c) => (
@@ -126,7 +132,8 @@ function ColumnaCocina({
             type="button"
             aria-label={`${SIGUIENTE_PASO[estado]} pedido ${c.pedido_numero}`}
             onClick={() => alAvanzar(c)}
-            className="mt-4 h-[54px] w-full rounded-[14px] bg-fucsia text-[18px] font-bold text-white hover:bg-fucsia-oscuro"
+            disabled={ocupada}
+            className="mt-4 h-[54px] w-full rounded-[14px] bg-fucsia text-[18px] font-bold text-white hover:bg-fucsia-oscuro disabled:opacity-60"
           >
             {SIGUIENTE_PASO[estado]}
           </button>

@@ -9,6 +9,7 @@ from app.core.deps import Contexto, requiere, requiere_alguno
 from app.core.idempotencia import Idempotencia, idempotencia
 from app.modules.pedidos import service
 from app.modules.pedidos.schemas import (
+    AvanzarComanda,
     ComandaCocina,
     ItemsAgregar,
     PedidoCobro,
@@ -148,10 +149,11 @@ def tablero_cocina(
 @router.post("/comandas/{comanda_id}/avanzar", response_model=ComandaCocina)
 def avanzar_comanda(
     comanda_id: uuid.UUID,
+    datos: AvanzarComanda,
     ctx: Contexto = Depends(cocina),
     db: Session = Depends(obtener_db),
 ):
     """Pendiente → preparando → listo → entregado, siempre hacia adelante."""
-    salida = service.avanzar_comanda(db, ctx, comanda_id)
+    salida = service.avanzar_comanda(db, ctx, comanda_id, datos.desde)
     db.commit()
     return salida

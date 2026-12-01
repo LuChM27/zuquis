@@ -176,7 +176,8 @@ def agregar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, items: list[ItemEn
 
 def _a_merma(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem) -> None:
     """El inventario ya salió: no se mueve otra vez. Lo que salió (y lo que faltó, al último
-    costo) queda como merma para que cuente en los reportes; el faltante ya no se regulariza."""
+    costo) queda como merma para que cuente en los reportes. El faltante sigue abierto: eso sí se
+    usó, y el próximo lote lo descuenta para que el stock cuadre con lo que hay."""
     cantidades: dict[tuple[str, uuid.UUID], Decimal] = defaultdict(Decimal)
     costos: dict[tuple[str, uuid.UUID], int] = defaultdict(int)
     for m in db.scalars(
@@ -188,19 +189,16 @@ def _a_merma(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem) -> No
         cantidades[(m.tipo_item, m.item_id)] -= m.cantidad
         costos[(m.tipo_item, m.item_id)] -= m.costo_total
     for f in db.scalars(
-        select(FaltanteInventario)
-        .where(
+        select(FaltanteInventario).where(
             FaltanteInventario.referencia_tipo == REFERENCIA_ITEM,
             FaltanteInventario.referencia_id == item.id,
             FaltanteInventario.estado == "abierto",
         )
-        .with_for_update()
     ):
         clave = (f.tipo_item, f.item_id)
         cantidades[clave] += f.cantidad_pendiente
         ultimo = motor.ultimo_costo(db, ctx.sede_id, f.tipo_item, f.item_id) or 0
         costos[clave] += costo_linea(f.cantidad_pendiente, Decimal(ultimo))
-        f.estado = "anulado"
     nota = f"Pedido {pedido.numero} – {pedido.identificacion}"[:200]
     for (tipo_item, item_id), cantidad in cantidades.items():
         if cantidad <= 0:
@@ -240,9 +238,9 @@ def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos:
     item.quitado_por = ctx.usuario_id
     item.quitado_en = ahora()
     comanda = db.get(Comanda, item.comanda_id)
-    # Si cocina ya lo empezó, sale un ANULADO para que no lo termine; si sigue pendiente, el
-    # tablero ya no lo muestra.
-    if comanda.estado in ("preparando", "listo"):
+    # La comanda ya salió en papel: sale un ANULADO para que cocina no lo prepare (o no lo
+    # termine). Lo ya entregado no se anula en cocina.
+    if comanda.estado != "entregado":
         _imprimir(
             db, ctx, comanda.id, lambda papel, tabla: ticket.anulacion(db, ctx, item, papel, tabla)
         )
@@ -322,7 +320,9 @@ def cobrar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, datos: PedidoCobro)
     return venta
 
 
-def avanzar_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID) -> ComandaCocina:
+def avanzar_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID, desde: str) -> ComandaCocina:
+    """Avanza un paso desde el estado que vio quien tocó: un doble toque, o dos cocineros a la
+    vez, no saltan de preparando a entregado."""
     comanda = db.scalar(
         select(Comanda)
         .where(Comanda.id == comanda_id, Comanda.sede_id == ctx.sede_id)
@@ -332,6 +332,12 @@ def avanzar_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID) -> Comand
         raise NoEncontrado("la comanda", comanda_id)
     if comanda.estado == "entregado":
         raise Conflicto("COMANDA_ENTREGADA", "Esta comanda ya se entregó.")
+    if comanda.estado != desde:
+        raise Conflicto(
+            "COMANDA_CAMBIO",
+            f"Esta comanda ya está en {comanda.estado}: el tablero se actualizó.",
+            {"estado": comanda.estado},
+        )
     antes = comanda.estado
     comanda.estado = SIGUIENTE[antes]
     setattr(comanda, MARCA_DE_TIEMPO[comanda.estado], ahora())

@@ -72,6 +72,12 @@ class ComandaSalida(BaseModel):
     trabajo_impresion_id: uuid.UUID | None = None
 
 
+class AvanzarComanda(BaseModel):
+    desde: Literal["pendiente", "preparando", "listo"] = Field(
+        description="El estado que se veía al tocar: si ya cambió, no se avanza otra vez"
+    )
+
+
 class ItemCocina(BaseModel):
     id: uuid.UUID
     cantidad: Cantidad

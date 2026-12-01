@@ -57,7 +57,7 @@ export function Pedidos() {
           )
         }
       />
-      <div className={unir('grid items-start gap-4', abierto && escritorio && 'lg:grid-cols-[minmax(0,1fr)_420px]')}>
+      <div className={unir('grid grid-cols-1 items-start gap-4', abierto && escritorio && 'lg:grid-cols-[minmax(0,1fr)_420px]')}>
         <section aria-label="Pedidos abiertos">
           {pedidos.isPending ? (
             <p className="text-cafe-medio">Cargando pedidos…</p>
@@ -72,7 +72,7 @@ export function Pedidos() {
               </Link>
             </div>
           ) : (
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {pedidos.data.map((p) => (
                 <li key={p.id} className="min-w-0">
                   <button
@@ -80,7 +80,7 @@ export function Pedidos() {
                     onClick={() => elegir(p.id)}
                     aria-current={p.id === abierto ? 'true' : undefined}
                     className={unir(
-                      'grid w-full min-w-0 gap-2 rounded-tarjeta border bg-blanco p-4 text-left transition-colors',
+                      'grid w-full min-w-0 grid-cols-1 gap-2 rounded-tarjeta border bg-blanco p-4 text-left transition-colors',
                       p.id === abierto ? 'border-2 border-fucsia' : 'border-dorado-claro hover:border-dorado-borde',
                     )}
                   >

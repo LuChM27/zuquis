@@ -115,6 +115,9 @@ test('pedidos desde el celular @celular', async ({ page, request }) => {
   await expect(page.getByText(/^Pedido \d+ enviado a cocina\.$/)).toBeVisible()
 
   await page.goto('/pedidos')
+  await expect(page.getByRole('button', { name: new RegExp(mesa) })).toBeVisible()
+  // Con nombres largos y muchas cuentas abiertas, nada se sale de la pantalla del teléfono.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   await page.getByRole('button', { name: new RegExp(mesa) }).click()
   await page.getByRole('dialog', { name: 'Pedido' }).getByRole('link', { name: 'Cobrar $12.000' }).click()
   await page.getByRole('button', { name: /Ver y cobrar/ }).click()

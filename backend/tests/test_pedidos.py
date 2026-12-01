@@ -66,13 +66,24 @@ def test_quitar_como_merma_registra_costo_sin_mover_stock(cliente, admin, db, ca
 def test_merma_de_lo_vendido_sin_stock(cliente, admin, db, carta):
     cliente.patch(f"{API}/configuracion", headers=admin, json={"permitir_venta_sin_stock": True})
     p = tomar(cliente, admin, [{"producto_id": carta["pastel"]["id"], "cantidad": "13"}]).json()
-    otro = agregar(cliente, admin, p["id"], [{"producto_id": carta["soda"]["id"], "cantidad": "1"}])
-    r = quitar(cliente, admin, p["id"], otro.json()["items"][0]["id"], "merma")
+    agregar(cliente, admin, p["id"], [{"producto_id": carta["soda"]["id"], "cantidad": "1"}])
+    pasteles = p["items"][0]["id"]
+    r = quitar(cliente, admin, p["id"], pasteles, "merma")
     assert r.status_code == 200, r.text
     merma = db.scalar(select(Merma).where(Merma.item_id == carta["pastel"]["id"]))
     assert (merma.cantidad, merma.costo_total) == (D(13), 13 * 675)
+    # El pastel que faltaba sí se usó: el faltante sigue abierto y lo descuenta el próximo lote.
     faltante = db.scalar(select(FaltanteInventario))
-    assert faltante.estado == "anulado"
+    assert faltante.estado == "abierto"
+
+
+def test_faltante_que_vuelve_al_inventario_se_anula(cliente, admin, db, carta):
+    cliente.patch(f"{API}/configuracion", headers=admin, json={"permitir_venta_sin_stock": True})
+    p = tomar(cliente, admin, [{"producto_id": carta["pastel"]["id"], "cantidad": "13"}]).json()
+    agregar(cliente, admin, p["id"], [{"producto_id": carta["soda"]["id"], "cantidad": "1"}])
+    assert quitar(cliente, admin, p["id"], p["items"][0]["id"], "inventario").status_code == 200
+    assert db.scalar(select(FaltanteInventario)).estado == "anulado"
+    assert stock(db, "producto", carta["pastel"]["id"]) == D(12)
 
 
 def test_quitar_el_ultimo_es_409(cliente, admin, carta):
