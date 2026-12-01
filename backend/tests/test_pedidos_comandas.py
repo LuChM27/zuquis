@@ -29,7 +29,7 @@ def trabajos(db, tipo="comanda") -> list[TrabajoImpresion]:
 def avanzar(cliente, headers, comanda_id, desde=None):
     """Avanza desde el estado que se ve en el tablero (por defecto, el que tiene ahora)."""
     if desde is None:
-        tablero = cliente.get(f"{API}/comandas?activas=true", headers=headers).json()
+        tablero = cliente.get(f"{API}/comandas", headers=headers).json()
         desde = next((c["estado"] for c in tablero if c["id"] == comanda_id), "listo")
     return cliente.post(
         f"{API}/comandas/{comanda_id}/avanzar", headers=headers, json={"desde": desde}
@@ -87,7 +87,7 @@ def test_doble_toque_no_salta_estados(cliente, admin, carta):
     assert avanzar(cliente, admin, comanda, "pendiente").json()["estado"] == "preparando"
     r = avanzar(cliente, admin, comanda, "pendiente")
     assert (r.status_code, r.json()["codigo"]) == (409, "COMANDA_CAMBIO")
-    tablero = cliente.get(f"{API}/comandas?activas=true", headers=admin).json()
+    tablero = cliente.get(f"{API}/comandas", headers=admin).json()
     assert tablero[0]["estado"] == "preparando"
 
 
@@ -100,7 +100,7 @@ def test_tablero_oculta_entregadas_y_vacias(cliente, admin, carta):
     for _ in range(3):
         avanzar(cliente, admin, otro["comandas"][0]["id"])
     quitar(cliente, admin, p["id"], p["items"][2]["id"], "inventario")
-    tablero = cliente.get(f"{API}/comandas?activas=true", headers=admin).json()
+    tablero = cliente.get(f"{API}/comandas", headers=admin).json()
     assert [(c["pedido_numero"], c["numero"]) for c in tablero] == [(1, 1)]
     c = tablero[0]
     assert (c["identificacion"], c["estado"]) == ("Mesa 4", "pendiente")
@@ -112,7 +112,7 @@ def test_produccion_avanza_pero_no_toma_pedidos(cliente, admin, crear_usuario, l
     cocina = login(crear_usuario("produccion"))
     assert tomar(cliente, cocina, items_mesa(carta)).status_code == 403
     p = tomar(cliente, admin, items_mesa(carta)).json()
-    assert cliente.get(f"{API}/comandas?activas=true", headers=cocina).status_code == 200
+    assert cliente.get(f"{API}/comandas", headers=cocina).status_code == 200
     assert avanzar(cliente, cocina, p["comandas"][0]["id"]).status_code == 200
 
 
@@ -148,3 +148,15 @@ def test_orden_de_encargo_se_encola(cliente, admin, crear_usuario, login, db, cl
     assert "Feliz cumpleaños Ana" in t
     assert "$" not in t
     assert encolar(login(crear_usuario("produccion"))).status_code == 403
+
+
+def test_cancelar_imprime_un_solo_ANULADO_con_todo(cliente, admin, db, carta):
+    p = tomar(cliente, admin, items_mesa(carta)).json()
+    cliente.post(
+        f"{API}/pedidos/{p['id']}/cancelar",
+        headers=admin,
+        json={"motivo": "Se fueron", "destino": "merma"},
+    )
+    (anulacion,) = trabajos(db)[1:]
+    t = texto(anulacion.contenido)
+    assert "ANULADO" in t and "Malteada de brownie" in t and "Pastel de pollo" in t

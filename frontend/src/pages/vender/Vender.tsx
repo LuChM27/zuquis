@@ -318,6 +318,7 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
         error={vender.error instanceof ErrorApi && vender.error.codigo === 'AUTORIZACION_INVALIDA' ? vender.error.message : undefined}
       />
       <DialogoMesa
+        aviso={avisoPedido(carrito)}
         abierto={pidiendoMesa}
         alCerrar={() => setPidiendoMesa(false)}
         alEnviar={(identificacion) => enviarCocina.mutate(identificacion)}
@@ -332,6 +333,14 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
       />
     </div>
   )
+}
+
+/** El pedido lleva solo los productos: el descuento de la cuenta y la propina se ponen al cobrar. */
+function avisoPedido(c: Carrito): string | undefined {
+  const fuera = [c.descuento && 'el descuento de la cuenta', c.propina > 0 && 'la propina'].filter(Boolean) as string[]
+  if (fuera.length === 0) return undefined
+  const texto = fuera.join(' y ')
+  return `${texto[0].toUpperCase()}${texto.slice(1)} se ${fuera.length > 1 ? 'agregan' : 'agrega'} al cobrar el pedido: no viaja a cocina.`
 }
 
 /** Celular: el carrito ocupa toda la pantalla, con un botón para volver al catálogo. */

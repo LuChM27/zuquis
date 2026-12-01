@@ -138,3 +138,20 @@ def test_mesero_cobra(cliente, crear_usuario, login, carta, metodos):
     assert p.status_code == 201, p.text
     r = cobrar(cliente, mesero, p.json()["id"], TOTAL_MESA, metodo=metodos["Efectivo"])
     assert r.status_code == 201, r.text
+
+
+@pytest.mark.usefixtures("caja_abierta")
+def test_reabrir_al_anular_queda_en_auditoria(cliente, admin, db, carta, metodos):
+    from app.modules.auditoria.models import Auditoria
+
+    p = tomar(cliente, admin, items_mesa(carta)).json()
+    venta = cobrar(cliente, admin, p["id"], TOTAL_MESA, metodo=metodos["Efectivo"]).json()
+    cliente.post(f"{API}/ventas/{venta['id']}/anular", headers=admin, json={"motivo": "Error"})
+    registro = db.scalar(
+        select(Auditoria).where(
+            Auditoria.entidad == "pedidos",
+            Auditoria.accion == "reabrir",
+            Auditoria.entidad_id == p["id"],
+        )
+    )
+    assert registro is not None and registro.antes["venta_id"] == venta["id"]

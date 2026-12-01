@@ -47,7 +47,9 @@ def crear_pedido(
 
 @router.get("/pedidos", response_model=list[PedidoSalida])
 def listar_pedidos(
-    estado: Literal["abierto", "cobrado", "cancelado"] | None = Query(None),
+    estado: Literal["abierto", "cobrado", "cancelado"] = Query(
+        "abierto", description="Por defecto, los abiertos: la lista de todos crecería sin fin"
+    ),
     ctx: Contexto = Depends(lector_pedidos),
     db: Session = Depends(obtener_db),
 ):
@@ -138,7 +140,6 @@ cocina = requiere("pedidos.preparar")
 
 @router.get("/comandas", response_model=list[ComandaCocina])
 def tablero_cocina(
-    activas: bool = Query(True, description="Solo lo que falta entregar"),
     ctx: Contexto = Depends(cocina),
     db: Session = Depends(obtener_db),
 ):

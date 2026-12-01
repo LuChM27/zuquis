@@ -26,7 +26,7 @@ const RESPUESTAS: Record<string, unknown> = {
   '/api/v1/pedidos?estado=abierto': [PEDIDO],
   '/api/v1/pedidos/ped1': PEDIDO,
   'POST /api/v1/pedidos/ped1/items/i2/quitar': PEDIDO,
-  '/api/v1/comandas?activas=true': [COMANDA],
+  '/api/v1/comandas': [COMANDA],
   'POST /api/v1/comandas/c1/avanzar': { ...COMANDA, estado: 'preparando' },
 }
 const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = []
@@ -116,14 +116,14 @@ describe('Cocina', () => {
     expect(within(pendientes).getByText('Sin crema')).toBeInTheDocument()
     expect(within(pendientes).getByText('+ Bola de helado')).toBeInTheDocument()
     // Lo que el servidor devuelve después de avanzar.
-    RESPUESTAS['/api/v1/comandas?activas=true'] = [{ ...COMANDA, estado: 'preparando' }]
+    RESPUESTAS['/api/v1/comandas'] = [{ ...COMANDA, estado: 'preparando' }]
     await userEvent.click(within(pendientes).getByRole('button', { name: 'Empezar pedido 12' }))
     await waitFor(() => expect(llamadas.some((l) => l.metodo === 'POST' && l.url === '/api/v1/comandas/c1/avanzar')).toBe(true))
     // Dice desde qué estado la vio: un segundo toque no la salta a Listo.
     expect(llamadas.find((l) => l.url === '/api/v1/comandas/c1/avanzar')?.cuerpo).toEqual({ desde: 'pendiente' })
     const preparando = screen.getByRole('region', { name: /Preparando/ })
     expect(await within(preparando).findByText('Mesa 4')).toBeInTheDocument()
-    RESPUESTAS['/api/v1/comandas?activas=true'] = [COMANDA]
+    RESPUESTAS['/api/v1/comandas'] = [COMANDA]
   })
 
   it('en celular muestra pestañas con el conteo', async () => {

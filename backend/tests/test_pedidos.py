@@ -150,3 +150,14 @@ def test_numero_consecutivo_independiente_de_ventas(cliente, admin, carta, metod
 
 def test_identificacion_obligatoria(cliente, admin, carta):
     assert tomar(cliente, admin, items_mesa(carta), identificacion="   ").status_code == 422
+
+
+def test_listar_sin_estado_trae_los_abiertos(cliente, admin, carta):
+    p = tomar(cliente, admin, items_mesa(carta)).json()
+    cliente.post(
+        f"{API}/pedidos/{p['id']}/cancelar",
+        headers=admin,
+        json={"motivo": "Se fueron", "destino": "inventario"},
+    )
+    otro = tomar(cliente, admin, items_mesa(carta), "Juan").json()
+    assert [x["id"] for x in cliente.get(f"{API}/pedidos", headers=admin).json()] == [otro["id"]]

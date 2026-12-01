@@ -75,6 +75,20 @@ def _check_tipo_trabajo(valores: str) -> None:
     )
 
 
+def _nombre_check_estado() -> None:
+    """La 0011 vieja también duplicó el nombre del CHECK de estado: se deja con el normal."""
+    op.execute(
+        "ALTER TABLE trabajos_impresion "
+        "DROP CONSTRAINT IF EXISTS ck_trabajos_impresion_ck_trabajos_impresion_estado, "
+        "DROP CONSTRAINT IF EXISTS ck_trabajos_impresion_estado"
+    )
+    op.create_check_constraint(
+        op.f("ck_trabajos_impresion_estado"),
+        "trabajos_impresion",
+        "estado IN ('pendiente', 'imprimiendo', 'impreso', 'fallido')",
+    )
+
+
 def upgrade() -> None:
     op.create_table(
         "pedidos",
@@ -181,6 +195,7 @@ def upgrade() -> None:
         "'vencido', 'danado', 'error_preparacion', 'degustacion', 'pedido_cancelado'"
     )
     _check_tipo_trabajo("'comprobante', 'cierre', 'prueba', 'comanda', 'orden_encargo'")
+    _nombre_check_estado()
 
 
 def downgrade() -> None:

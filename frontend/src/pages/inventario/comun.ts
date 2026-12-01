@@ -33,7 +33,11 @@ export const MOTIVOS: Record<MotivoMerma, string> = {
   danado: 'Dañado',
   error_preparacion: 'Error de preparación',
   degustacion: 'Degustación',
+  pedido_cancelado: 'Pedido cancelado',
 }
+
+/** Lo que se elige al registrar una merma a mano: "pedido cancelado" solo sale desde Pedidos. */
+export const MOTIVOS_MANUALES = (Object.keys(MOTIVOS) as MotivoMerma[]).filter((m) => m !== 'pedido_cancelado')
 
 /**
  * Lo que se escribe en un campo de cantidad: "2,5" o "2.5" → "2.5". Sin separador de miles y

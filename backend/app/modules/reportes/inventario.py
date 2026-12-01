@@ -23,6 +23,7 @@ MOTIVOS = {
     "danado": "Dañado",
     "error_preparacion": "Error de preparación",
     "degustacion": "Degustación",
+    "pedido_cancelado": "Pedido cancelado",
 }
 TIPOS_ITEM = {"insumo": "Insumo", "producto": "Producto"}
 

@@ -23,7 +23,7 @@ export function Cocina() {
   const clienteQuery = useQueryClient()
   const comandas = useQuery({
     queryKey: CLAVE,
-    queryFn: () => api<ComandaCocina[]>('/comandas?activas=true'),
+    queryFn: () => api<ComandaCocina[]>('/comandas'),
     refetchInterval: 5000,
   })
   const avanzar = useMutation({

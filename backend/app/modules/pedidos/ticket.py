@@ -48,13 +48,16 @@ def comanda(db: Session, ctx: Contexto, c: Comanda, papel: str, tabla: int) -> b
     return t.cortar().bytes()
 
 
-def anulacion(db: Session, ctx: Contexto, item: PedidoItem, papel: str, tabla: int) -> bytes:
-    """Lo que cocina ya tenía y ya no debe preparar."""
-    t = _encabezado(db, ctx, item.pedido, papel, tabla)
+def anulacion(db: Session, ctx: Contexto, items: list[PedidoItem], papel: str, tabla: int) -> bytes:
+    """Lo que cocina ya tenía y ya no debe preparar (un producto, o todo un pedido cancelado)."""
+    t = _encabezado(db, ctx, items[0].pedido, papel, tabla)
     t.texto("ANULADO", negrita=True, doble=True)
     t.linea()
-    t.texto(f"{_cantidad(item.cantidad)} x {_nombre(db, Producto, item.producto_id)}", doble=True)
-    if item.quitado_motivo:
-        t.texto(f"  {item.quitado_motivo}")
+    for item in items:
+        t.texto(
+            f"{_cantidad(item.cantidad)} x {_nombre(db, Producto, item.producto_id)}", doble=True
+        )
+    if items[0].quitado_motivo:
+        t.texto(f"  {items[0].quitado_motivo}")
     t.saltos(2)
     return t.cortar().bytes()

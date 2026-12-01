@@ -96,6 +96,17 @@ describe('Vender con pedidos', { timeout: 15000 }, () => {
     expect(await screen.findByText('Pedido 12 enviado a cocina.')).toBeInTheDocument()
   })
 
+  it('avisa que la propina no viaja con el pedido a cocina', async () => {
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }, { timeout: 5000 }))
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar propina' }))
+    await userEvent.type(screen.getByLabelText('Valor de la propina'), '2000')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await userEvent.click(screen.getByRole('button', { name: /Enviar a cocina/ }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Enviar a cocina' })
+    expect(within(dialogo).getByText(/La propina se agrega al cobrar el pedido/)).toBeInTheDocument()
+  })
+
   it('en domicilio no aparece Enviar a cocina', async () => {
     montar()
     await userEvent.click(await screen.findByRole('button', { name: /Malteada de brownie/ }, { timeout: 5000 }))

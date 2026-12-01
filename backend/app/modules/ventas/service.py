@@ -691,6 +691,15 @@ def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str) -> Vent
     if pedido is not None:
         pedido.estado = "abierto"
         pedido.venta_id = None
+        auditar(
+            db,
+            ctx,
+            "reabrir",
+            "pedidos",
+            pedido.id,
+            antes={"estado": "cobrado", "venta_id": str(venta.id)},
+            despues={"estado": "abierto", "motivo": motivo},
+        )
     venta.estado = "anulada"
     venta.motivo_anulacion = motivo
     venta.anulada_por = ctx.usuario_id

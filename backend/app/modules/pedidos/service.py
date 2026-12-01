@@ -227,7 +227,8 @@ def _a_merma(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem) -> No
         )
 
 
-def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos: Quitar) -> None:
+def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos: Quitar) -> bool:
+    """Devuelve si cocina debe enterarse: la comanda ya salió en papel y no se ha entregado."""
     if datos.destino == "inventario":
         motor.reversar(db, ctx, REFERENCIA_ITEM, item.id)
     else:
@@ -237,12 +238,18 @@ def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos:
     item.quitado_destino = datos.destino
     item.quitado_por = ctx.usuario_id
     item.quitado_en = ahora()
-    comanda = db.get(Comanda, item.comanda_id)
-    # La comanda ya salió en papel: sale un ANULADO para que cocina no lo prepare (o no lo
-    # termine). Lo ya entregado no se anula en cocina.
-    if comanda.estado != "entregado":
+    return db.get(Comanda, item.comanda_id).estado != "entregado"
+
+
+def _imprimir_anulacion(db: Session, ctx: Contexto, items: list[PedidoItem]) -> None:
+    """Las comandas ya salieron en papel: un ANULADO para que cocina no prepare (o no termine)
+    lo quitado. Lo ya entregado no se anula en cocina."""
+    if items:
         _imprimir(
-            db, ctx, comanda.id, lambda papel, tabla: ticket.anulacion(db, ctx, item, papel, tabla)
+            db,
+            ctx,
+            items[0].comanda_id,
+            lambda papel, tabla: ticket.anulacion(db, ctx, items, papel, tabla),
         )
 
 
@@ -257,7 +264,8 @@ def quitar_item(
         raise NoEncontrado("el producto del pedido", item_id)
     if sum(1 for i in pedido.items if i.estado == "activo") == 1:
         raise Conflicto("PEDIDO_VACIO", "Es el último producto: cancela el pedido.")
-    _quitar(db, ctx, pedido, item, datos)
+    if _quitar(db, ctx, pedido, item, datos):
+        _imprimir_anulacion(db, ctx, [item])
     db.flush()
     auditar(
         db,
@@ -279,9 +287,13 @@ def cancelar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, datos: Quitar) ->
     pedido = obtener(db, ctx, pedido_id, bloquear=True)
     _requerir_dueno_o_vendedor(ctx, pedido)
     _requerir_abierto(pedido)
-    for item in pedido.items:
-        if item.estado == "activo":
-            _quitar(db, ctx, pedido, item, datos)
+    # Un solo ANULADO con todo lo que cocina tenía pendiente del pedido.
+    avisar_cocina = [
+        item
+        for item in pedido.items
+        if item.estado == "activo" and _quitar(db, ctx, pedido, item, datos)
+    ]
+    _imprimir_anulacion(db, ctx, avisar_cocina)
     pedido.estado = "cancelado"
     pedido.cancelado_por = ctx.usuario_id
     pedido.cancelado_en = ahora()
@@ -428,10 +440,8 @@ def _cocina(db: Session, comandas: list[Comanda]) -> list[ComandaCocina]:
 # --- Consultas ------------------------------------------------------------------------------
 
 
-def listar(db: Session, ctx: Contexto, estado: str | None) -> list[PedidoSalida]:
-    consulta = select(Pedido).where(Pedido.sede_id == ctx.sede_id)
-    if estado:
-        consulta = consulta.where(Pedido.estado == estado)
+def listar(db: Session, ctx: Contexto, estado: str) -> list[PedidoSalida]:
+    consulta = select(Pedido).where(Pedido.sede_id == ctx.sede_id, Pedido.estado == estado)
     return [salida(db, p) for p in db.scalars(consulta.order_by(Pedido.fecha, Pedido.numero))]
 
 
