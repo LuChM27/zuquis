@@ -79,3 +79,8 @@ def test_linea_ocupa_el_ancho():
 
 def test_cortar():
     assert Ticket(32).cortar().bytes().endswith(b"\x1dV\x42\x00")
+
+
+def test_signos_tipograficos_se_cambian_por_su_equivalente():
+    b = Ticket(32).texto("−$3.000 — “hola” ‘x’ …").bytes()
+    assert b"-$3.000 - \"hola\" 'x' ..." in b

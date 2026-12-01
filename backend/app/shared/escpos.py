@@ -13,6 +13,10 @@ COLUMNAS = {"58mm": 32, "80mm": 48}
 ESC = b"\x1b"
 GS = b"\x1d"
 ALINEACION = {"izq": 0, "centro": 1, "der": 2}
+# Signos que la app usa y que no existen en PC858: se cambian por su equivalente simple.
+EQUIVALENTES = str.maketrans(
+    {"−": "-", "–": "-", "—": "-", "“": '"', "”": '"', "‘": "'", "’": "'", "…": "..."}
+)
 
 
 class Ticket:
@@ -21,7 +25,7 @@ class Ticket:
         self._datos = bytearray(ESC + b"@" + ESC + b"t" + bytes([tabla_caracteres]))
 
     def _escribir(self, texto: str) -> None:
-        self._datos += texto.encode("cp858", errors="replace")
+        self._datos += texto.translate(EQUIVALENTES).encode("cp858", errors="replace")
 
     def texto(
         self,
