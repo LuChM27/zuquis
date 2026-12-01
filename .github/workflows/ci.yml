@@ -101,6 +101,9 @@ jobs:
       JWT_SECRET: clave-de-ci-solo-para-pruebas-de-extremo-a-extremo
       COOKIE_SECURE: "false"
       ARCHIVOS_DIR: /tmp/archivos
+      # Todas las pruebas entran desde 127.0.0.1: con el límite de producción (20/min) las
+      # últimas (las @celular) reciben 429 y se quedan en /ingresar.
+      LOGIN_LIMITE_POR_MINUTO: "1000"
       E2E_ADMIN_EMAIL: admin@zuquis.local
       E2E_ADMIN_CLAVE: zuquis-ci-123
     steps:
