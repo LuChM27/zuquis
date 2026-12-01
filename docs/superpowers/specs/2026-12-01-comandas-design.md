@@ -97,10 +97,10 @@ venta de mostrador.
 - **Quitar o cancelar el pedido de otro** requiere `ventas.crear`, que es lo que decidieron.
 - **Cobrar** requiere `ventas.crear`, como hoy.
 - **Rol base nuevo "Mesero":** `pedidos.tomar`, `ventas.crear`, `descuentos.aplicar` y
-  `clientes.gestionar`. El administrador lo puede editar. El cajero recibe `pedidos.tomar` y
-  `pedidos.preparar`; Producción / Cocina recibe `pedidos.preparar`. Los roles que ya existen en
-  la base no se tocan, porque el administrador ya pudo haberlos editado: los permisos nuevos se
-  le agregan solo al admin, y quien quiera se los da al cajero desde Usuarios. *(Decisión mía).*
+  `clientes.gestionar`. El cajero base suma `pedidos.tomar` y `pedidos.preparar`; Producción /
+  Cocina suma `pedidos.preparar`; el admin tiene todo. Como el local todavía no tiene datos ni
+  roles editados, basta con cambiar los roles base en el catálogo: no hace falta migrar roles
+  existentes.
 
 ### Impresión
 
