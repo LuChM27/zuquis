@@ -10,7 +10,7 @@ import { pesos } from '../../lib/formato'
 import type { Ajuste, Lote, Merma, MotivoMerma, StockItem } from '../../lib/tipos'
 import { cantidadLegible, fechaDiaMes } from '../../lib/unidades'
 import { mensajeDeError } from '../configuracion/acciones'
-import { leerCantidad, MOTIVOS, rutaItem } from './comun'
+import { leerCantidad, MOTIVOS, MOTIVOS_MANUALES, rutaItem } from './comun'
 
 /** Lo que cambia tras una merma o un ajuste. */
 function useRefrescar() {
@@ -127,9 +127,9 @@ export function FormMerma({
         {item && <Equivale texto={cantidad} unidad={item.unidad} />}
       </div>
       <Selector etiqueta="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoMerma)}>
-        {Object.entries(MOTIVOS).map(([v, t]) => (
+        {MOTIVOS_MANUALES.map((v) => (
           <option key={v} value={v}>
-            {t}
+            {MOTIVOS[v]}
           </option>
         ))}
       </Selector>

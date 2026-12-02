@@ -26,6 +26,8 @@ PERMISOS = {
     "comprobante": ("ventas.crear", "ventas.anular", "reportes.ver"),
     "cierre": ("caja.cerrar", "reportes.ver", "reportes.ver_caja_propia"),
     "prueba": ("config.editar",),
+    "comanda": ("pedidos.tomar", "pedidos.preparar", "ventas.crear"),
+    "orden_encargo": ("encargos.crear",),
 }
 TODOS_LOS_PERMISOS = tuple(sorted({p for ps in PERMISOS.values() for p in ps}))
 
@@ -58,6 +60,19 @@ def _contenido(db: Session, ctx: Contexto, tipo: str, referencia_id: uuid.UUID |
         from app.modules.caja import cierre, ticket
 
         return ticket.cierre(db, ctx, cierre.detalle(db, ctx, referencia_id), papel, tabla)
+    if tipo == "comanda":
+        from app.modules.pedidos import service as pedidos
+        from app.modules.pedidos import ticket
+
+        return ticket.comanda(
+            db, ctx, pedidos.obtener_comanda(db, ctx, referencia_id), papel, tabla
+        )
+    if tipo == "orden_encargo":
+        from app.modules.encargos import service as encargos
+        from app.modules.encargos import ticket
+
+        e = encargos.salida(db, ctx, encargos.obtener(db, ctx, referencia_id))
+        return ticket.orden(db, ctx, e, papel, tabla)
     return _pagina_de_prueba(db, ctx, papel, tabla)
 
 
@@ -67,11 +82,18 @@ def encolar(
     permisos = PERMISOS[tipo]
     if not any(ctx.puede(p) for p in permisos):
         raise SinPermiso(" | ".join(permisos))
+    return encolar_interno(db, ctx, tipo, referencia_id, _contenido(db, ctx, tipo, referencia_id))
+
+
+def encolar_interno(
+    db: Session, ctx: Contexto, tipo: str, referencia_id: uuid.UUID | None, contenido: bytes
+) -> TrabajoImpresion:
+    """Lo encola el sistema (la comanda al tomar un pedido): el permiso ya se revisó al pedir."""
     trabajo = TrabajoImpresion(
         sede_id=ctx.sede_id,
         tipo=tipo,
         referencia_id=referencia_id,
-        contenido=_contenido(db, ctx, tipo, referencia_id),
+        contenido=contenido,
         estado="pendiente",
         intentos=0,
     )

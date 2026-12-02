@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.modelo import Base, Operativo
 
 ESTADOS = ("pendiente", "imprimiendo", "impreso", "fallido")
-TIPOS = ("comprobante", "cierre", "prueba", "comanda")
+TIPOS = ("comprobante", "cierre", "prueba", "comanda", "orden_encargo")
 
 
 class AgenteImpresion(Base, Operativo):

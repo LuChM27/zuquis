@@ -3,6 +3,7 @@ import { CircleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useSesion } from '../../auth/contexto'
+import { BotonImprimir } from '../../components/BotonImprimir'
 import { Boton, Chip } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
 import { api } from '../../lib/api'
@@ -222,6 +223,7 @@ export function DetalleEncargo({ encargo: e, hoy, alEditar }: { encargo: Encargo
               Editar encargo
             </Boton>
           )}
+          <BotonImprimir tipo="orden_encargo" referenciaId={e.id} etiqueta="Imprimir orden" anchoCompleto />
         </div>
       )}
       {activo && puede('encargos.devolver_abono') && (

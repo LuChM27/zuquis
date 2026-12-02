@@ -9,7 +9,7 @@ from app.shared.dinero import Cantidad, CostoUnitario
 from app.shared.esquemas import EdicionParcial
 
 TipoItem = Literal["insumo", "producto"]
-MotivoMerma = Literal["vencido", "danado", "error_preparacion", "degustacion"]
+MotivoMerma = Literal["vencido", "danado", "error_preparacion", "degustacion", "pedido_cancelado"]
 
 
 # --- Insumos y presentaciones ---------------------------------------------------------------

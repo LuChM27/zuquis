@@ -31,6 +31,7 @@ from app.modules.inventario.models import (
     Presentacion,
     VerificacionInventario,
 )
+from app.modules.pedidos.models import Comanda, Pedido, PedidoItem, PedidoItemModificador
 from app.modules.produccion.models import Produccion
 from app.modules.usuarios.models import Permiso, Rol, UsuarioRol, rol_permisos
 from app.modules.ventas.models import (
@@ -51,6 +52,10 @@ __all__ = [
     "Categoria",
     "AgenteImpresion",
     "CategoriaGasto",
+    "Comanda",
+    "Pedido",
+    "PedidoItem",
+    "PedidoItemModificador",
     "Cliente",
     "Compra",
     "CompraItem",

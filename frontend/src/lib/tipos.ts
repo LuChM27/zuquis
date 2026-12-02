@@ -180,7 +180,7 @@ export interface RecetaUso {
   cantidad: string
 }
 
-export type MotivoMerma = 'vencido' | 'danado' | 'error_preparacion' | 'degustacion'
+export type MotivoMerma = 'vencido' | 'danado' | 'error_preparacion' | 'degustacion' | 'pedido_cancelado'
 
 export interface Merma {
   id: string

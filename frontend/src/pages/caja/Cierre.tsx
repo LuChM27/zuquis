@@ -11,6 +11,7 @@ import { unir } from '../../lib/clases'
 import { fechaConDia, hora, pesos } from '../../lib/formato'
 import { abrirPdf } from '../../lib/pdf'
 import type { SesionDetalle, VistaCierre } from '../../lib/tipos'
+import { AvisoPedidosAbiertos } from '../pedidos/AvisoPedidosAbiertos'
 import { DeDondeSaleElEfectivo, ResumenDelTurno } from './Resumenes'
 
 type EstadoPaso = 'hecho' | 'actual' | 'pendiente'
@@ -122,6 +123,7 @@ function FormCierre({
         />
         <Paso numero={3} texto="Confirmar y cerrar" estado={listo ? 'actual' : 'pendiente'} />
       </ol>
+      <AvisoPedidosAbiertos />
 
       <DomiciliosDelTurno vista={vista} />
 

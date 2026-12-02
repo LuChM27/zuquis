@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-TipoTrabajo = Literal["comprobante", "cierre", "prueba"]
+TipoTrabajo = Literal["comprobante", "cierre", "prueba", "comanda", "orden_encargo"]
 
 
 class Impresora(BaseModel):
