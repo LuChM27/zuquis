@@ -19,7 +19,7 @@ from app.modules.compras.models import Compra, CompraItem, PagoCompra, Proveedor
 from app.modules.configuracion.models import Configuracion, MetodoPago, Sede, Unidad
 from app.modules.domicilios.models import Domiciliario, Domicilio
 from app.modules.encargos.models import Encargo, EncargoAbono, EncargoItem
-from app.modules.gastos.models import CategoriaGasto, Gasto
+from app.modules.gastos.models import CategoriaGasto, CuotaGasto, Gasto, GastoCompuesto
 from app.modules.impresion.models import AgenteImpresion, TrabajoImpresion
 from app.modules.inventario.models import (
     AjusteInventario,
@@ -52,6 +52,8 @@ __all__ = [
     "Categoria",
     "AgenteImpresion",
     "CategoriaGasto",
+    "CuotaGasto",
+    "GastoCompuesto",
     "Comanda",
     "Pedido",
     "PedidoItem",
