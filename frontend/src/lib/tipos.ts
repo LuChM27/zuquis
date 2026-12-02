@@ -66,6 +66,17 @@ export interface Configuracion {
   /** Margen mínimo de las recetas en % ("30.0000"): por debajo, el costeo avisa. */
   margen_minimo: string
   impuestos: { activo: boolean; tipo: string | null; tarifa: string; precios_incluyen_impuesto: boolean }
+  /** Tamaño del PDF del comprobante. */
+  formato_comprobante: 'carta' | 'media_carta' | '80mm' | '58mm'
+  /** Impresora POS del local (#63). */
+  impresora: ImpresoraConfig
+}
+
+export interface ImpresoraConfig {
+  papel: '58mm' | '80mm'
+  copias: number
+  imprimir_al_cobrar: boolean
+  tabla_caracteres: number
 }
 
 /** Nombre visible de cada módulo de permisos. */

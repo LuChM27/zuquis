@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, MessageCircle, Printer } from 'lucide-react'
+import { Ban, MessageCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { BotonImprimir } from '../../components/BotonImprimir'
 import { useSesion } from '../../auth/contexto'
 import { Dialogo } from '../../components/Dialogo'
 import { Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
@@ -363,11 +364,14 @@ function DetalleVenta({ venta }: { venta: Venta }) {
           Costo de lo vendido {pesos(venta.costo_total)} · ganancia bruta {pesos(venta.total - venta.costo_total)}
         </p>
       )}
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <Boton variante="secundario" onClick={() => void imprimir()} disabled={ocupado}>
-          <Printer aria-hidden className="size-5" strokeWidth={1.7} />
-          Imprimir
-        </Boton>
+      <div className="mt-5 grid grid-cols-2 items-start gap-3">
+        <BotonImprimir
+          key={venta.id}
+          tipo="comprobante"
+          referenciaId={venta.id}
+          alDescargarPdf={() => void imprimir()}
+          enGrilla
+        />
         <Boton variante="secundario" onClick={() => void compartir()} disabled={ocupado}>
           <MessageCircle aria-hidden className="size-5" strokeWidth={1.7} />
           Compartir

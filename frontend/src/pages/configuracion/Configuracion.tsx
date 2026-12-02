@@ -2,13 +2,14 @@ import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Aviso, Pildoras } from '../../components/formulario'
 import { EncabezadoPagina } from '../../components/ui'
+import { Impresora } from './Impresora'
 import { MetodosPago } from './MetodosPago'
 import { Negocio } from './Negocio'
 import { Roles } from './Roles'
 import { Sedes } from './Sedes'
 import { Usuarios } from './Usuarios'
 
-type Seccion = 'usuarios' | 'roles' | 'metodos' | 'sedes' | 'negocio'
+type Seccion = 'usuarios' | 'roles' | 'metodos' | 'sedes' | 'negocio' | 'impresora'
 
 const SECCIONES: { valor: Seccion; texto: string; permiso: string }[] = [
   { valor: 'usuarios', texto: 'Usuarios', permiso: 'usuarios.gestionar' },
@@ -16,6 +17,7 @@ const SECCIONES: { valor: Seccion; texto: string; permiso: string }[] = [
   { valor: 'metodos', texto: 'Métodos de pago', permiso: 'config.editar' },
   { valor: 'sedes', texto: 'Sedes', permiso: 'config.editar' },
   { valor: 'negocio', texto: 'Negocio', permiso: 'config.editar' },
+  { valor: 'impresora', texto: 'Impresora', permiso: 'config.editar' },
 ]
 
 export function Configuracion() {
@@ -50,6 +52,7 @@ export function Configuracion() {
       {actual?.valor === 'metodos' && <MetodosPago />}
       {actual?.valor === 'sedes' && <Sedes />}
       {actual?.valor === 'negocio' && <Negocio />}
+      {actual?.valor === 'impresora' && <Impresora />}
     </>
   )
 }

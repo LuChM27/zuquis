@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Printer } from 'lucide-react'
 import { useState } from 'react'
+import { BotonImprimir } from '../../components/BotonImprimir'
 import { Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
@@ -128,14 +128,17 @@ function DetalleSesion({ id }: { id: string }) {
         <ResumenDelTurno resumen={s.resumen} />
       </div>
       {s.estado === 'cerrada' && (
-        <Boton
-          variante="secundario"
-          className="mt-5 w-full"
-          onClick={() => void abrirPdf(`/caja/sesiones/${s.id}/resumen`).catch((e: Error) => avisar(e.message, 'error'))}
-        >
-          <Printer aria-hidden className="size-5" strokeWidth={1.7} />
-          Reimprimir resumen
-        </Boton>
+        <BotonImprimir
+          key={s.id}
+          className="mt-5"
+          anchoCompleto
+          tipo="cierre"
+          referenciaId={s.id}
+          etiqueta="Reimprimir resumen"
+          alDescargarPdf={() =>
+            void abrirPdf(`/caja/sesiones/${s.id}/resumen`).catch((e: Error) => avisar(e.message, 'error'))
+          }
+        />
       )}
     </PanelDetalle>
   )

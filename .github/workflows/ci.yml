@@ -47,6 +47,23 @@ jobs:
       - name: Imagen Docker de la API
         run: docker build -t zuquis-api .
 
+  agente-impresion:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agente-impresion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - run: pytest
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -84,9 +101,10 @@ jobs:
       JWT_SECRET: clave-de-ci-solo-para-pruebas-de-extremo-a-extremo
       COOKIE_SECURE: "false"
       ARCHIVOS_DIR: /tmp/archivos
-      # Todas las pruebas entran desde 127.0.0.1: con el límite de producción (20/min) las
-      # últimas (las @celular) reciben 429 y se quedan en /ingresar.
+      # Todas las pruebas entran desde 127.0.0.1: con los límites de producción (20 logins y
+      # 60 refrescos por minuto) las últimas (las @celular) reciben 429 y pierden la sesión.
       LOGIN_LIMITE_POR_MINUTO: "1000"
+      REFRESH_LIMITE_POR_MINUTO: "1000"
       E2E_ADMIN_EMAIL: admin@zuquis.local
       E2E_ADMIN_CLAVE: zuquis-ci-123
     steps:

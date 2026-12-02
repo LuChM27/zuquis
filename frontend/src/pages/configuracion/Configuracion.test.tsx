@@ -29,7 +29,13 @@ const RESPUESTAS: Record<string, unknown> = {
     permitir_venta_sin_stock: false,
     margen_minimo: '30.0000',
     impuestos: { activo: false, tipo: null, tarifa: '0.0000', precios_incluyen_impuesto: true },
+    formato_comprobante: 'media_carta',
+    impresora: { papel: '80mm', copias: 1, imprimir_al_cobrar: false, tabla_caracteres: 19 },
   },
+  '/api/v1/impresion/agentes': [
+    { id: 'a1', nombre: 'PC de caja', ultimo_contacto: '2026-12-01T12:00:00Z', conectado: true, revocado: false },
+  ],
+  'POST /api/v1/impresion/agentes': { id: 'a2', nombre: 'PC nuevo', token: 'token-secreto-de-prueba' },
 }
 
 const sesion: Sesion = {
@@ -52,7 +58,10 @@ const sesion: Sesion = {
 function montar(ruta = '/configuracion') {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => new Response(JSON.stringify(RESPUESTAS[url] ?? {}), { status: 200 })),
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const cuerpo = RESPUESTAS[`${init?.method ?? 'GET'} ${url}`] ?? RESPUESTAS[url] ?? {}
+      return new Response(JSON.stringify(cuerpo), { status: 200 })
+    }),
   )
   const router = createMemoryRouter([{ path: '/configuracion', element: <Configuracion /> }], { initialEntries: [ruta] })
   render(
@@ -96,5 +105,25 @@ describe('Configuración', () => {
     await userEvent.click(await screen.findByText('Cajero / Vendedor'))
     await userEvent.click(screen.getByRole('button', { name: 'Eliminar rol' }))
     expect(screen.getByRole('button', { name: 'Eliminar «Cajero / Vendedor»' })).toBeInTheDocument()
+  })
+
+  it('la impresora muestra el papel y el estado de cada equipo', async () => {
+    montar('/configuracion?seccion=impresora')
+    expect(await screen.findByRole('heading', { name: 'Impresora' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Impresora' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Papel')).toHaveValue('80mm')
+    expect(await screen.findByText('PC de caja')).toBeInTheDocument()
+    expect(screen.getByText('Conectada')).toBeInTheDocument()
+  })
+
+  it('el token de un equipo nuevo se muestra una sola vez', async () => {
+    montar('/configuracion?seccion=impresora')
+    await userEvent.click(await screen.findByRole('button', { name: /Conectar un equipo/ }))
+    await userEvent.type(screen.getByLabelText('Nombre del equipo'), 'PC nuevo')
+    await userEvent.click(screen.getByRole('button', { name: 'Generar token' }))
+    expect(await screen.findByText('token-secreto-de-prueba')).toBeInTheDocument()
+    expect(screen.getByText(/no se vuelve a mostrar/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ya lo copié' }))
+    expect(screen.queryByText('token-secreto-de-prueba')).not.toBeInTheDocument()
   })
 })
