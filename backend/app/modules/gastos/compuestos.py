@@ -7,10 +7,29 @@ mitad de mes lleva la parte que le toca.
 """
 
 import calendar
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from app.core.deps import Contexto
+from app.modules.auditoria.service import auditar
+from app.modules.gastos.models import CategoriaGasto, CuotaGasto, Gasto, GastoCompuesto
+from app.modules.gastos.schemas import (
+    CompuestoCrear,
+    CompuestoEditar,
+    CompuestoSalida,
+    CuotaPorPagar,
+    CuotaSalida,
+    CuotasEditar,
+    GastoCrear,
+    PagoCuota,
+)
 from app.shared.dinero import redondear_a_peso
+from app.shared.errores import Conflicto, NoEncontrado
+from app.shared.fechas import ahora, hoy
 
 PASO_DIAS = {"diaria": 1, "semanal": 7, "quincenal": 15}
 
@@ -85,3 +104,363 @@ def siguiente_periodo(desde: date, hasta: date) -> tuple[date, date]:
     dias = (hasta - desde).days
     inicio = hasta + timedelta(1)
     return inicio, inicio + timedelta(dias)
+
+
+# --- Servicio ---------------------------------------------------------------------------------
+
+PROXIMOS_DIAS = 30
+
+
+def obtener(
+    db: Session, ctx: Contexto, compuesto_id: uuid.UUID, bloquear: bool = False
+) -> GastoCompuesto:
+    consulta = select(GastoCompuesto).where(
+        GastoCompuesto.id == compuesto_id, GastoCompuesto.sede_id == ctx.sede_id
+    )
+    if bloquear:
+        consulta = consulta.with_for_update()
+    c = db.scalar(consulta)
+    if c is None:
+        raise NoEncontrado("el gasto compuesto", compuesto_id)
+    return c
+
+
+def _poner_cuotas(c: GastoCompuesto, pares: list[tuple[date, int]]) -> None:
+    c.cuotas = [
+        CuotaGasto(sede_id=c.sede_id, numero=n, fecha=f, monto=m)
+        for n, (f, m) in enumerate(pares, start=1)
+    ]
+    c.total = sum(m for _, m in pares)
+
+
+def crear(db: Session, ctx: Contexto, datos: CompuestoCrear) -> GastoCompuesto:
+    categoria = db.get(CategoriaGasto, datos.categoria_id)
+    if categoria is None or categoria.sede_id != ctx.sede_id:
+        raise NoEncontrado("la categoría de gasto", datos.categoria_id)
+    if not categoria.activa:
+        raise Conflicto("CATEGORIA_INACTIVA", "Esa categoría de gasto está inactiva.")
+    c = GastoCompuesto(
+        id=uuid.uuid4(),
+        sede_id=ctx.sede_id,
+        categoria_id=categoria.id,
+        descripcion=datos.descripcion.strip(),
+        proveedor_id=datos.proveedor_id,
+        total=datos.total,
+        desde=datos.desde,
+        hasta=datos.hasta,
+        reparto=datos.reparto,
+        frecuencia=datos.frecuencia,
+        cada_n=datos.cada_n,
+        repetir=datos.repetir,
+        estado="vigente",
+        usuario_id=ctx.usuario_id,
+    )
+    _poner_cuotas(
+        c, generar_cuotas(datos.total, datos.desde, datos.hasta, datos.frecuencia, datos.cada_n)
+    )
+    db.add(c)
+    db.flush()
+    auditar(
+        db,
+        ctx,
+        "crear",
+        "gastos_compuestos",
+        c.id,
+        despues={"descripcion": c.descripcion, "total": c.total, "cuotas": len(c.cuotas)},
+    )
+    return c
+
+
+def _pagado_por_cuota(db: Session, compuesto_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    return dict(
+        db.execute(
+            select(Gasto.cuota_id, func.sum(Gasto.monto))
+            .where(Gasto.compuesto_id == compuesto_id, Gasto.estado == "registrado")
+            .group_by(Gasto.cuota_id)
+        ).all()
+    )
+
+
+def editar(
+    db: Session, ctx: Contexto, compuesto_id: uuid.UUID, datos: CompuestoEditar
+) -> GastoCompuesto:
+    c = obtener(db, ctx, compuesto_id, bloquear=True)
+    if c.estado != "vigente":
+        raise Conflicto("ANULADO", "Este gasto compuesto está anulado.")
+    cambios = datos.model_dump(exclude_unset=True)
+    antes = {k: str(getattr(c, k)) for k in cambios}
+    for k, v in cambios.items():
+        setattr(c, k, v.strip() if isinstance(v, str) else v)
+    if c.hasta < c.desde:
+        raise Conflicto("PERIODO_INVALIDO", "El periodo termina antes de empezar.")
+    db.flush()
+    auditar(
+        db,
+        ctx,
+        "editar",
+        "gastos_compuestos",
+        c.id,
+        antes=antes,
+        despues={k: str(v) for k, v in cambios.items()},
+    )
+    return c
+
+
+def editar_cuotas(
+    db: Session, ctx: Contexto, compuesto_id: uuid.UUID, datos: CuotasEditar
+) -> GastoCompuesto:
+    """Cambia, agrega o quita cuotas; las que tienen pagos se quedan como están. El total pasa
+    a ser la suma de las cuotas."""
+    c = obtener(db, ctx, compuesto_id, bloquear=True)
+    if c.estado != "vigente":
+        raise Conflicto("ANULADO", "Este gasto compuesto está anulado.")
+    pagado = _pagado_por_cuota(db, c.id)
+    actuales = {q.id: q for q in c.cuotas}
+    enviadas = {e.id for e in datos.cuotas if e.id}
+    # Con pagos vigentes la cuota no cambia ni se quita. Con pagos anulados se puede cambiar,
+    # pero no quitar: el pago anulado la sigue nombrando (nada se borra).
+    referenciadas = set(
+        db.scalars(select(Gasto.cuota_id).where(Gasto.compuesto_id == c.id).distinct())
+    )
+    for q in c.cuotas:
+        entrada = next((e for e in datos.cuotas if e.id == q.id), None)
+        cambia = entrada is None or (entrada.fecha, entrada.monto) != (q.fecha, q.monto)
+        if (pagado.get(q.id, 0) > 0 and cambia) or (q.id in referenciadas and entrada is None):
+            raise Conflicto(
+                "CUOTA_CON_PAGOS",
+                f"La cuota {q.numero} ya tiene pagos: no se cambia ni se quita.",
+                {"cuota_id": str(q.id)},
+            )
+    for e in datos.cuotas:
+        if e.id and e.id not in actuales:
+            raise NoEncontrado("la cuota", e.id)
+    antes = {"total": c.total, "cuotas": len(c.cuotas)}
+    # Se renumeran por fecha; las que sobran se quitan (sin pagos, ya revisado).
+    ordenadas = sorted(datos.cuotas, key=lambda e: (e.fecha, str(e.id or "")))
+    conservadas = []
+    for n, e in enumerate(ordenadas, start=1):
+        q = actuales.get(e.id) if e.id else None
+        if q is None:
+            q = CuotaGasto(sede_id=c.sede_id, compuesto_id=c.id)
+        q.fecha, q.monto = e.fecha, e.monto
+        q.numero = -n  # evita chocar con la restricción única mientras se renumera
+        conservadas.append(q)
+    for q in c.cuotas:
+        if q.id not in enviadas:
+            db.delete(q)
+    db.flush()
+    c.cuotas = conservadas
+    db.flush()
+    for q in conservadas:
+        q.numero = -q.numero
+    c.total = sum(q.monto for q in conservadas)
+    db.flush()
+    auditar(
+        db,
+        ctx,
+        "editar_cuotas",
+        "gastos_compuestos",
+        c.id,
+        antes=antes,
+        despues={"total": c.total, "cuotas": len(conservadas)},
+    )
+    return c
+
+
+def anular(db: Session, ctx: Contexto, compuesto_id: uuid.UUID, motivo: str) -> GastoCompuesto:
+    c = obtener(db, ctx, compuesto_id, bloquear=True)
+    if c.estado == "anulado":
+        raise Conflicto("YA_ANULADO", "Este gasto compuesto ya se anuló.")
+    if sum(_pagado_por_cuota(db, c.id).values()):
+        raise Conflicto("TIENE_PAGOS", "Tiene pagos registrados: anúlalos primero en Gastos.")
+    c.estado, c.motivo_anulacion = "anulado", motivo
+    c.anulado_por, c.anulado_en = ctx.usuario_id, ahora()
+    c.repetir = False
+    db.flush()
+    auditar(db, ctx, "anular", "gastos_compuestos", c.id, despues={"motivo": motivo})
+    return c
+
+
+def pagar_cuota(db: Session, ctx: Contexto, cuota_id: uuid.UUID, datos: PagoCuota) -> Gasto:
+    from app.modules.gastos import service as gastos
+
+    cuota = db.get(CuotaGasto, cuota_id)
+    if cuota is None or cuota.sede_id != ctx.sede_id:
+        raise NoEncontrado("la cuota", cuota_id)
+    c = obtener(db, ctx, cuota.compuesto_id, bloquear=True)
+    if c.estado != "vigente":
+        raise Conflicto("ANULADO", "Este gasto compuesto está anulado.")
+    pendiente = cuota.monto - _pagado_por_cuota(db, c.id).get(cuota.id, 0)
+    if datos.monto > pendiente:
+        raise Conflicto(
+            "MONTO_SUPERA_PENDIENTE",
+            f"A la cuota {cuota.numero} solo le faltan ${pendiente:,}.".replace(",", "."),
+            {"pendiente": pendiente},
+        )
+    descripcion = f"{c.descripcion} · cuota {cuota.numero} de {len(c.cuotas)}"[:200]
+    return gastos.crear(
+        db,
+        ctx,
+        GastoCrear(
+            fecha=datos.fecha,
+            categoria_id=c.categoria_id,
+            descripcion=descripcion,
+            monto=datos.monto,
+            metodo_pago_id=datos.metodo_pago_id,
+            fuente=datos.fuente,
+            proveedor_id=c.proveedor_id,
+            soporte_url=datos.soporte_url,
+        ),
+        compuesto_id=c.id,
+        cuota_id=cuota.id,
+    )
+
+
+def repetir_vencidos(db: Session, sede_id: uuid.UUID | None, dia: date) -> int:
+    """Crea los periodos siguientes de los compuestos que se repiten y ya terminaron. Pone al
+    día varios periodos si el PC estuvo apagado; con el bloqueo nunca se crea uno dos veces."""
+    db.execute(text("SELECT pg_advisory_xact_lock(727066)"))
+    creados = 0
+    while True:
+        consulta = select(GastoCompuesto).where(
+            GastoCompuesto.estado == "vigente",
+            GastoCompuesto.repetir.is_(True),
+            GastoCompuesto.hasta < dia,
+            ~GastoCompuesto.id.in_(
+                select(GastoCompuesto.anterior_id).where(GastoCompuesto.anterior_id.isnot(None))
+            ),
+        )
+        if sede_id is not None:
+            consulta = consulta.where(GastoCompuesto.sede_id == sede_id)
+        pendientes = db.scalars(consulta).all()
+        if not pendientes:
+            return creados
+        for previo in pendientes:
+            desde, hasta = siguiente_periodo(previo.desde, previo.hasta)
+            nuevo = GastoCompuesto(
+                id=uuid.uuid4(),
+                sede_id=previo.sede_id,
+                categoria_id=previo.categoria_id,
+                descripcion=previo.descripcion,
+                proveedor_id=previo.proveedor_id,
+                total=previo.total,
+                desde=desde,
+                hasta=hasta,
+                reparto=previo.reparto,
+                frecuencia=previo.frecuencia,
+                cada_n=previo.cada_n,
+                repetir=True,
+                anterior_id=previo.id,
+                estado="vigente",
+                usuario_id=previo.usuario_id,
+            )
+            _poner_cuotas(
+                nuevo, generar_cuotas(previo.total, desde, hasta, previo.frecuencia, previo.cada_n)
+            )
+            # El anterior deja de repetirse: la cadena sigue desde el nuevo.
+            previo.repetir = False
+            db.add(nuevo)
+            db.flush()
+            auditar(
+                db,
+                None,
+                "repetir",
+                "gastos_compuestos",
+                nuevo.id,
+                despues={"anterior": str(previo.id), "desde": str(desde), "hasta": str(hasta)},
+                sede_id=previo.sede_id,
+            )
+            creados += 1
+
+
+def por_pagar(db: Session, ctx: Contexto) -> list[CuotaPorPagar]:
+    dia = hoy()
+    repetir_vencidos(db, ctx.sede_id, dia)
+    limite = dia + timedelta(PROXIMOS_DIAS)
+    filas = []
+    for c in db.scalars(
+        select(GastoCompuesto).where(
+            GastoCompuesto.sede_id == ctx.sede_id, GastoCompuesto.estado == "vigente"
+        )
+    ):
+        pagado = _pagado_por_cuota(db, c.id)
+        for q in c.cuotas:
+            pendiente = q.monto - pagado.get(q.id, 0)
+            if pendiente > 0 and q.fecha <= limite:
+                filas.append(
+                    CuotaPorPagar(
+                        cuota_id=q.id,
+                        compuesto_id=c.id,
+                        descripcion=c.descripcion,
+                        numero=q.numero,
+                        de=len(c.cuotas),
+                        fecha=q.fecha,
+                        pendiente=pendiente,
+                        vencida=q.fecha < dia,
+                    )
+                )
+    return sorted(filas, key=lambda f: (f.fecha, f.descripcion, f.numero))
+
+
+def listar(db: Session, ctx: Contexto, estado: str) -> list[CompuestoSalida]:
+    return [
+        salida(db, c, con_pagos=False)
+        for c in db.scalars(
+            select(GastoCompuesto)
+            .where(GastoCompuesto.sede_id == ctx.sede_id, GastoCompuesto.estado == estado)
+            .order_by(GastoCompuesto.desde.desc(), GastoCompuesto.descripcion)
+        )
+    ]
+
+
+def salida(db: Session, c: GastoCompuesto, con_pagos: bool = True) -> CompuestoSalida:
+    from app.modules.gastos import service as gastos
+
+    pagado = _pagado_por_cuota(db, c.id)
+    total_pagado = sum(pagado.values())
+    pagos = (
+        [
+            gastos.salida(db, g)
+            for g in db.scalars(
+                select(Gasto)
+                .where(Gasto.compuesto_id == c.id)
+                .order_by(Gasto.fecha, Gasto.creado_en)
+            )
+        ]
+        if con_pagos
+        else []
+    )
+    return CompuestoSalida(
+        id=c.id,
+        categoria_id=c.categoria_id,
+        categoria=db.scalar(
+            select(CategoriaGasto.nombre).where(CategoriaGasto.id == c.categoria_id)
+        )
+        or "",
+        descripcion=c.descripcion,
+        proveedor_id=c.proveedor_id,
+        total=c.total,
+        desde=c.desde,
+        hasta=c.hasta,
+        reparto=c.reparto,
+        frecuencia=c.frecuencia,
+        cada_n=c.cada_n,
+        repetir=c.repetir,
+        estado=c.estado,
+        pagado=total_pagado,
+        pendiente=max(0, c.total - total_pagado),
+        devengado_hoy=devengado_rango(c, c.cuotas, c.desde, hoy()),
+        cuotas=[
+            CuotaSalida(
+                id=q.id,
+                numero=q.numero,
+                fecha=q.fecha,
+                monto=q.monto,
+                pagado=pagado.get(q.id, 0),
+                pendiente=max(0, q.monto - pagado.get(q.id, 0)),
+                tiene_pagos=pagado.get(q.id, 0) > 0,
+            )
+            for q in c.cuotas
+        ],
+        pagos=pagos,
+    )

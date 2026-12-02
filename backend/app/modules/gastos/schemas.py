@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.shared.dinero import Pesos
 from app.shared.esquemas import EdicionParcial
@@ -63,8 +63,110 @@ class GastoSalida(BaseModel):
     proveedor_id: uuid.UUID | None
     encargo_id: uuid.UUID | None
     encargo_numero: int | None = None
+    compuesto_id: uuid.UUID | None = None
+    cuota_id: uuid.UUID | None = None
     soporte_url: str | None
     estado: str
     usuario: str | None = None
     motivo_anulacion: str | None
     creado_en: datetime
+
+
+# --- Gastos compuestos (#66) ------------------------------------------------------------------
+
+Frecuencia = Literal["diaria", "semanal", "quincenal", "mensual", "cada_n_dias"]
+Reparto = Literal["dias", "cuotas"]
+
+
+class CompuestoCrear(BaseModel):
+    categoria_id: uuid.UUID
+    descripcion: str = Field(min_length=3, max_length=200)
+    proveedor_id: uuid.UUID | None = None
+    total: Pesos = Field(gt=0)
+    desde: date
+    hasta: date
+    reparto: Reparto = Field(
+        default="dias",
+        description="dias: proporcional a los días del rango; cuotas: las cuotas del rango",
+    )
+    frecuencia: Frecuencia
+    cada_n: int | None = Field(default=None, ge=1, le=365)
+    repetir: bool = False
+
+    @model_validator(mode="after")
+    def _validar(self) -> "CompuestoCrear":
+        if self.hasta < self.desde:
+            raise ValueError("El periodo termina antes de empezar.")
+        if (self.frecuencia == "cada_n_dias") != (self.cada_n is not None):
+            raise ValueError("cada_n va solo con la frecuencia cada_n_dias.")
+        return self
+
+
+class CompuestoEditar(EdicionParcial):
+    NO_NULOS = ("descripcion", "desde", "hasta", "reparto", "repetir")
+
+    descripcion: str | None = Field(default=None, min_length=3, max_length=200)
+    desde: date | None = None
+    hasta: date | None = None
+    reparto: Reparto | None = None
+    repetir: bool | None = None
+
+
+class CuotaEntrada(BaseModel):
+    id: uuid.UUID | None = None
+    fecha: date
+    monto: Pesos = Field(gt=0)
+
+
+class CuotasEditar(BaseModel):
+    cuotas: list[CuotaEntrada] = Field(min_length=1, max_length=400)
+
+
+class PagoCuota(BaseModel):
+    monto: Pesos = Field(gt=0)
+    fecha: date | None = Field(default=None, description="Por defecto, hoy")
+    metodo_pago_id: uuid.UUID
+    fuente: Fuente
+    soporte_url: str | None = Field(default=None, max_length=300)
+
+
+class CuotaSalida(BaseModel):
+    id: uuid.UUID
+    numero: int
+    fecha: date
+    monto: int
+    pagado: int
+    pendiente: int
+    tiene_pagos: bool
+
+
+class CompuestoSalida(BaseModel):
+    id: uuid.UUID
+    categoria_id: uuid.UUID
+    categoria: str
+    descripcion: str
+    proveedor_id: uuid.UUID | None
+    total: int
+    desde: date
+    hasta: date
+    reparto: str
+    frecuencia: str
+    cada_n: int | None
+    repetir: bool
+    estado: str
+    pagado: int
+    pendiente: int
+    devengado_hoy: int = Field(description="Lo que corresponde desde el inicio hasta hoy")
+    cuotas: list[CuotaSalida]
+    pagos: list[GastoSalida] = Field(default_factory=list)
+
+
+class CuotaPorPagar(BaseModel):
+    cuota_id: uuid.UUID
+    compuesto_id: uuid.UUID
+    descripcion: str
+    numero: int
+    de: int
+    fecha: date
+    pendiente: int
+    vencida: bool

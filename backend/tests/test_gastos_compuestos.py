@@ -1,0 +1,153 @@
+"""Gastos compuestos (#66): obligación con cuotas, pagos ligados y repetición."""
+
+from datetime import date
+
+from sqlalchemy import select
+
+from app.modules.auditoria.models import Auditoria
+from app.modules.gastos import compuestos
+from app.modules.gastos.models import GastoCompuesto
+from tests.conftest import SEDE_PRINCIPAL
+from tests.fixtures_compuestos import crear_compuesto, pagar
+from tests.fixtures_ventas import API, esperado
+
+
+def test_crear_genera_las_cuotas(cliente, admin, arriendo_cat):
+    r = crear_compuesto(cliente, admin, arriendo_cat)
+    assert r.status_code == 201, r.text
+    c = r.json()
+    assert [(q["fecha"], q["monto"]) for q in c["cuotas"]] == [
+        (f"2026-12-{d:02d}", 240_000) for d in (1, 8, 15, 22, 29)
+    ]
+    assert (c["total"], c["pagado"], c["pendiente"]) == (1_200_000, 0, 1_200_000)
+
+
+def test_pagar_parcial_y_el_resto(cliente, admin, arriendo_cat, metodos, caja_abierta):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    cuota = c["cuotas"][0]["id"]
+    antes = esperado(cliente, admin)["Efectivo"]
+    r = pagar(cliente, admin, cuota, 100_000, metodos["Efectivo"])
+    assert r.status_code == 201, r.text
+    assert r.json()["descripcion"] == "Arriendo diciembre · cuota 1 de 5"
+    assert r.json()["categoria_id"] == arriendo_cat
+    assert esperado(cliente, admin)["Efectivo"] == antes - 100_000
+    pagar(cliente, admin, cuota, 140_000, metodos["Efectivo"])
+    detalle = cliente.get(f"{API}/gastos-compuestos/{c['id']}", headers=admin).json()
+    q = detalle["cuotas"][0]
+    assert (q["pagado"], q["pendiente"], q["tiene_pagos"]) == (240_000, 0, True)
+    assert (detalle["pagado"], detalle["pendiente"]) == (240_000, 960_000)
+
+
+def test_no_se_paga_de_mas(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    r = pagar(cliente, admin, c["cuotas"][0]["id"], 240_001, metodos["Nequi"], "banco")
+    assert (r.status_code, r.json()["codigo"]) == (409, "MONTO_SUPERA_PENDIENTE")
+
+
+def test_cajero_solo_paga_desde_la_caja(
+    cliente,
+    admin,
+    arriendo_cat,
+    metodos,
+    caja_abierta,
+    crear_usuario,
+    login,
+):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    cajero = login(crear_usuario("cajero"))
+    cuota = c["cuotas"][0]["id"]
+    assert pagar(cliente, cajero, cuota, 1000, metodos["Nequi"], "banco").status_code == 403
+    assert pagar(cliente, cajero, cuota, 1000, metodos["Efectivo"]).status_code == 201
+
+
+def test_anular_el_pago_devuelve_la_cuota(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    g = pagar(cliente, admin, c["cuotas"][0]["id"], 240_000, metodos["Nequi"], "banco").json()
+    cliente.post(f"{API}/gastos/{g['id']}/anular", headers=admin, json={"motivo": "Error"})
+    q = cliente.get(f"{API}/gastos-compuestos/{c['id']}", headers=admin).json()["cuotas"][0]
+    assert (q["pagado"], q["pendiente"], q["tiene_pagos"]) == (0, 240_000, False)
+
+
+def test_editar_cuotas_cambia_el_total_y_se_audita(cliente, admin, db, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    cuotas = [{"id": q["id"], "fecha": q["fecha"], "monto": q["monto"]} for q in c["cuotas"]]
+    cuotas[4]["monto"] = 300_000
+    url = f"{API}/gastos-compuestos/{c['id']}/cuotas"
+    r = cliente.put(url, headers=admin, json={"cuotas": cuotas})
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 1_260_000
+    assert db.scalar(
+        select(Auditoria).where(
+            Auditoria.entidad == "gastos_compuestos", Auditoria.accion == "editar_cuotas"
+        )
+    )
+    # Una cuota con pagos no se cambia.
+    pagar(cliente, admin, cuotas[0]["id"], 1000, metodos["Nequi"], "banco")
+    cuotas[0]["monto"] = 500_000
+    r = cliente.put(url, headers=admin, json={"cuotas": cuotas})
+    assert (r.status_code, r.json()["codigo"]) == (409, "CUOTA_CON_PAGOS")
+
+
+def test_anular_con_pagos_se_rechaza(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    pagar(cliente, admin, c["cuotas"][0]["id"], 1000, metodos["Nequi"], "banco")
+    url = f"{API}/gastos-compuestos/{c['id']}/anular"
+    r = cliente.post(url, headers=admin, json={"motivo": "Se canceló"})
+    assert (r.status_code, r.json()["codigo"]) == (409, "TIENE_PAGOS")
+
+
+def test_anular_sin_pagos_sale_de_por_pagar(cliente, admin, arriendo_cat, reloj):
+    reloj("2026-12-10T10:00:00-05:00")
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    por_pagar = cliente.get(f"{API}/gastos-compuestos/por-pagar", headers=admin).json()
+    assert len(por_pagar) == 5
+    r = cliente.post(
+        f"{API}/gastos-compuestos/{c['id']}/anular", headers=admin, json={"motivo": "Error"}
+    )
+    assert r.status_code == 200, r.text
+    assert cliente.get(f"{API}/gastos-compuestos/por-pagar", headers=admin).json() == []
+
+
+def test_por_pagar_vencidas_primero(cliente, admin, arriendo_cat, reloj):
+    reloj("2026-12-10T10:00:00-05:00")
+    crear_compuesto(cliente, admin, arriendo_cat)
+    filas = cliente.get(f"{API}/gastos-compuestos/por-pagar", headers=admin).json()
+    assert [(f["fecha"], f["vencida"]) for f in filas[:3]] == [
+        ("2026-12-01", True),
+        ("2026-12-08", True),
+        ("2026-12-15", False),
+    ]
+    assert (filas[0]["numero"], filas[0]["de"], filas[0]["pendiente"]) == (1, 5, 240_000)
+
+
+def test_repetir_pone_al_dia_y_no_duplica(cliente, admin, db, arriendo_cat):
+    crear_compuesto(cliente, admin, arriendo_cat, repetir=True)
+    crear_compuesto(cliente, admin, arriendo_cat, descripcion="Internet")  # no repite
+    creados = compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2027, 3, 15))
+    assert creados == 3
+    assert compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2027, 3, 15)) == 0
+    periodos = sorted(
+        (g.desde, g.hasta)
+        for g in db.scalars(
+            select(GastoCompuesto).where(GastoCompuesto.descripcion.like("Arriendo%"))
+        )
+    )
+    assert periodos == [
+        (date(2026, 12, 1), date(2026, 12, 31)),
+        (date(2027, 1, 1), date(2027, 1, 31)),
+        (date(2027, 2, 1), date(2027, 2, 28)),
+        (date(2027, 3, 1), date(2027, 3, 31)),
+    ]
+
+
+def test_detener_la_repeticion(cliente, admin, db, arriendo_cat):
+    c = crear_compuesto(cliente, admin, arriendo_cat, repetir=True).json()
+    r = cliente.patch(f"{API}/gastos-compuestos/{c['id']}", headers=admin, json={"repetir": False})
+    assert r.status_code == 200, r.text
+    assert compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2027, 3, 15)) == 0
+
+
+def test_permisos(cliente, arriendo_cat, crear_usuario, login):
+    mesero = login(crear_usuario("mesero"))
+    assert crear_compuesto(cliente, mesero, arriendo_cat).status_code == 403
+    assert cliente.get(f"{API}/gastos-compuestos", headers=mesero).status_code == 403

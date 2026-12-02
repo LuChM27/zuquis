@@ -97,7 +97,13 @@ def categoria_decoracion(db: Session, ctx: Contexto) -> CategoriaGasto:
 
 
 def crear(
-    db: Session, ctx: Contexto, datos: GastoCrear, encargo_id: uuid.UUID | None = None
+    db: Session,
+    ctx: Contexto,
+    datos: GastoCrear,
+    encargo_id: uuid.UUID | None = None,
+    *,
+    compuesto_id: uuid.UUID | None = None,
+    cuota_id: uuid.UUID | None = None,
 ) -> Gasto:
     # Quien solo tiene gastos.crear_caja (cajero) registra únicamente gastos pagados de la caja.
     if datos.fuente != "caja" and "gastos.crear" not in ctx.permisos:
@@ -119,6 +125,8 @@ def crear(
         fuente=datos.fuente,
         proveedor_id=datos.proveedor_id,
         encargo_id=encargo_id,
+        compuesto_id=compuesto_id,
+        cuota_id=cuota_id,
         soporte_url=datos.soporte_url,
         usuario_id=ctx.usuario_id,
     )
