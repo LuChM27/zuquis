@@ -12,7 +12,7 @@ import { Aviso } from './formulario'
 export function QrCelular() {
   const acceso = useQuery({
     queryKey: ['sistema', 'acceso'],
-    queryFn: () => api<{ direcciones: string[] }>('/sistema/acceso'),
+    queryFn: () => api<{ direcciones: string[]; sesion_celular: boolean }>('/sistema/acceso'),
     // La IP puede cambiar si el router la reasigna: se pide de nuevo cada vez que se abre.
     staleTime: 0,
     gcTime: 0,
@@ -20,6 +20,7 @@ export function QrCelular() {
   const [principal, ...otras] = acceso.data?.direcciones ?? []
   const enlace = principal ? enlaceCelular(principal, window.location) : null
   const [imagen, setImagen] = useState<string | null>(null)
+  const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
     if (!enlace) return
@@ -27,6 +28,9 @@ export function QrCelular() {
     // En SVG: no necesita <canvas> y se ve nítido en cualquier pantalla.
     void QRCode.toString(enlace, { type: 'svg', margin: 1, color: { dark: '#3b2418', light: '#ffffff' } }).then((svg) => {
       if (vigente) setImagen(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`)
+    }).catch(() => {
+      // Sin imagen queda el enlace escrito, que sirve igual.
+      if (vigente) setImagen(null)
     })
     return () => {
       vigente = false
@@ -43,7 +47,25 @@ export function QrCelular() {
       <div>
         <p className="text-sm text-cafe-medio">Escanéalo con la cámara del celular, o escribe:</p>
         <p className="mt-1 font-mono text-[18px] font-semibold break-all select-all">{enlace}</p>
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard
+              ?.writeText(enlace)
+              .then(() => setCopiado(true))
+              .catch(() => setCopiado(false))
+          }}
+          className="mt-1 text-sm font-semibold text-fucsia underline"
+        >
+          {copiado ? 'Copiado' : 'Copiar enlace'}
+        </button>
       </div>
+      {acceso.data.sesion_celular === false && (
+        <Aviso>
+          Esta instalación no mantiene la sesión en el celular: el mesero tendrá que volver a ingresar cada vez que recargue. Quien
+          instaló el sistema debe poner COOKIE_SECURE=false (ver la guía de celulares).
+        </Aviso>
+      )}
       {otras.length > 0 && (
         <p className="text-sm text-cafe-medio">
           Si no abre, prueba con: {otras.map((ip) => enlaceCelular(ip, window.location)).join(' · ')}

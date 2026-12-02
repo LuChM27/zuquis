@@ -6,7 +6,7 @@ import { TarjetaUsuario } from './BarraLateral'
 
 const SEDE = { id: 's1', nombre: 'Punto', direccion: null, telefono: null, activa: true }
 
-function montar(permisos: string[]) {
+function montar(permisos: string[], enCelular = false) {
   const sesion: Sesion = {
     estado: { tipo: 'autenticado', yo: { usuario: { id: 'u1', nombre: 'Ana', email: 'a@z.local' }, sede: SEDE, sedes: [SEDE], roles: ['x'], permisos } },
     iniciar: async () => {},
@@ -23,7 +23,7 @@ function montar(permisos: string[]) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ContextoSesion.Provider value={sesion}>
-        <TarjetaUsuario />
+        <TarjetaUsuario enCelular={enCelular} />
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
@@ -40,6 +40,11 @@ describe('Conectar celular en la barra lateral', () => {
 
   it('el mesero no lo ve', () => {
     montar(['pedidos.tomar', 'ventas.crear'])
+    expect(screen.queryByRole('button', { name: 'Conectar celular' })).not.toBeInTheDocument()
+  })
+
+  it('en el celular no aparece (ya está en el celular)', () => {
+    montar(['caja.abrir'], true)
     expect(screen.queryByRole('button', { name: 'Conectar celular' })).not.toBeInTheDocument()
   })
 })

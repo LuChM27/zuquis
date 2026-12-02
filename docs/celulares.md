@@ -59,5 +59,7 @@ Desde el PC todo funciona completo, porque abre el sistema como `localhost`.
 ## Para quien instala
 
 - **Cookie de sesión:** en la instalación del local, `COOKIE_SECURE=false`, para que la sesión del celular se mantenga por HTTP. En un servidor publicado en internet (con HTTPS) debe quedar en `true`.
-- **Red:** la API escucha en todas las interfaces (`0.0.0.0`), y el firewall de Windows debe permitir el puerto del sistema en la red privada.
+- **Qué se abre a la red:** solo el puerto por el que se sirve el sistema (la página y su `/api`). Si la API corre aparte detrás de ese mismo servidor, que escuche solo en `127.0.0.1`, para no dejar `/docs` ni la API directa a la vista de todo el wifi. En el firewall de Windows se permite ese único puerto, y solo en la red **privada**.
+- **CORS:** no hace falta tocarlo para los celulares, porque entran por la misma dirección que la página. Nunca pongas `CORS_ORIGINS=*` ni agregues la IP del local: con sesiones, eso dejaría que otra página use la sesión de alguien.
+- **Si falta `COOKIE_SECURE=false`:** la pantalla Celulares lo avisa en rojo.
 - **Desarrollo con Docker:** la API corre dentro de un contenedor, así que el QR muestra la IP del contenedor (172.x) y no la del PC. Para probar con un celular en desarrollo, abre `http://<IP del PC>:5173` a mano.

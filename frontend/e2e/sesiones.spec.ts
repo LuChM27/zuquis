@@ -107,7 +107,8 @@ test('cajero en el PC y mesero en el celular trabajan a la vez sin sacarse', asy
   await expect(celular).not.toHaveURL(/\/ingresar$/)
   await expect(pc.getByRole('navigation', { name: 'Principal' })).toBeVisible()
 
-  // Las dos ventas entraron a la misma caja.
+  // Las dos ventas entraron a la misma caja. (Mide la diferencia en la caja abierta compartida: sirve porque
+  // las e2e corren de a una, workers: 1; en paralelo habría que medir solo estas dos ventas).
   expect((await efectivo()) - antes).toBe(24000)
   await contextoCelular.close()
 })

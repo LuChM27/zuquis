@@ -41,7 +41,8 @@ export function NavegacionPrincipal({ alElegir }: { alElegir?: () => void }) {
 }
 
 /** Tarjeta inferior de la barra lateral: estado de la caja, quién atiende y cambio de cajero. */
-export function TarjetaUsuario() {
+/** `enCelular`: la cabecera del celular no ofrece conectar otro celular. */
+export function TarjetaUsuario({ enCelular = false }: { enCelular?: boolean }) {
   const yo = useYo()
   const { cerrar, puede } = useSesion()
   const caja = useCaja()
@@ -73,7 +74,7 @@ export function TarjetaUsuario() {
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-          {(puede('config.editar') || puede('caja.abrir')) && (
+          {!enCelular && (puede('config.editar') || puede('caja.abrir')) && (
             <button type="button" onClick={() => setConectando(true)} title="Conectar celular" aria-label="Conectar celular" className={icono}>
               <QrCode aria-hidden className="size-[18px]" strokeWidth={1.6} />
             </button>

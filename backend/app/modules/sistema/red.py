@@ -32,10 +32,11 @@ def privadas(candidatas: list[str], principal: str | None) -> list[str]:
 
 
 def _principal() -> str | None:
-    """La IP de la interfaz con la ruta por defecto. Conectar un socket UDP no envía nada."""
+    """La IP de la interfaz con la ruta por defecto. Conectar un socket UDP no envía nada; el
+    destino es una dirección de documentación (pública) para no caer en la ruta de una VPN 10.x."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
+            s.connect(("192.0.2.1", 1))
             return s.getsockname()[0]
     except OSError:
         return None
@@ -46,6 +47,6 @@ def direcciones() -> list[str]:
         candidatas = [
             info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
         ]
-    except OSError:
+    except (OSError, UnicodeError):  # sin red, o un nombre de equipo que no se puede codificar
         candidatas = []
     return privadas(candidatas, _principal())

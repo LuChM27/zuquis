@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { enlaceCelular } from '../lib/celular'
 import { QrCelular } from './QrCelular'
 
-function montar(direcciones: string[]) {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ direcciones }), { status: 200 })))
+function montar(direcciones: string[], sesion_celular = true) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ direcciones, sesion_celular }), { status: 200 })))
   render(
     <QueryClientProvider client={new QueryClient()}>
       <QrCelular />
@@ -32,5 +32,21 @@ describe('QR para el celular', () => {
     montar([])
     expect(await screen.findByText('Este PC no está conectado a una red: conéctalo al wifi o al cable del local.')).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('avisa si la instalación hace que el celular pierda la sesión', async () => {
+    montar(['192.168.1.20'], false)
+    expect(await screen.findByText(/COOKIE_SECURE=false/)).toBeInTheDocument()
+  })
+
+  it('no avisa nada de la sesión cuando está bien configurado', async () => {
+    montar(['192.168.1.20'])
+    await screen.findByRole('img')
+    expect(screen.queryByText(/COOKIE_SECURE/)).not.toBeInTheDocument()
+  })
+
+  it('tiene un botón para copiar el enlace', async () => {
+    montar(['192.168.1.20'])
+    expect(await screen.findByRole('button', { name: 'Copiar enlace' })).toBeInTheDocument()
   })
 })
