@@ -1,7 +1,9 @@
-import { LogOut, UsersRound } from 'lucide-react'
+import { LogOut, QrCode, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink } from 'react-router'
 import { useSesion, useYo } from '../auth/contexto'
+import { Dialogo } from '../components/Dialogo'
+import { QrCelular } from '../components/QrCelular'
 import { hora } from '../lib/formato'
 import { useCaja } from '../pages/caja/usarCaja'
 import { CambiarCajero } from './CambiarCajero'
@@ -44,6 +46,7 @@ export function TarjetaUsuario() {
   const { cerrar, puede } = useSesion()
   const caja = useCaja()
   const [cambiando, setCambiando] = useState(false)
+  const [conectando, setConectando] = useState(false)
   const icono =
     '-m-1.5 grid size-9 shrink-0 place-items-center rounded-control text-cafe-medio hover:bg-crema hover:text-cafe'
   return (
@@ -70,6 +73,11 @@ export function TarjetaUsuario() {
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
+          {(puede('config.editar') || puede('caja.abrir')) && (
+            <button type="button" onClick={() => setConectando(true)} title="Conectar celular" aria-label="Conectar celular" className={icono}>
+              <QrCode aria-hidden className="size-[18px]" strokeWidth={1.6} />
+            </button>
+          )}
           {puede('ventas.crear') && (
             <button
               type="button"
@@ -87,6 +95,9 @@ export function TarjetaUsuario() {
         </div>
       </div>
       <CambiarCajero abierto={cambiando} alCerrar={() => setCambiando(false)} />
+      <Dialogo abierto={conectando} alCerrar={() => setConectando(false)} titulo="Conectar celular" rotulo="Red del local">
+        {conectando && <QrCelular />}
+      </Dialogo>
     </div>
   )
 }
