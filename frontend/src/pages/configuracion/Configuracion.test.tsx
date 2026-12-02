@@ -35,6 +35,7 @@ const RESPUESTAS: Record<string, unknown> = {
   '/api/v1/impresion/agentes': [
     { id: 'a1', nombre: 'PC de caja', ultimo_contacto: '2026-12-01T12:00:00Z', conectado: true, revocado: false },
   ],
+  '/api/v1/sistema/acceso': { direcciones: ['192.168.1.20'] },
   'POST /api/v1/impresion/agentes': { id: 'a2', nombre: 'PC nuevo', token: 'token-secreto-de-prueba' },
 }
 
@@ -125,5 +126,12 @@ describe('Configuración', () => {
     expect(screen.getByText(/no se vuelve a mostrar/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ya lo copié' }))
     expect(screen.queryByText('token-secreto-de-prueba')).not.toBeInTheDocument()
+  })
+
+  it('la sección Celulares muestra el QR y cómo agregarlo a la pantalla de inicio', async () => {
+    montar('/configuracion?seccion=celulares')
+    expect(await screen.findByRole('img', { name: 'Código QR para abrir el sistema en el celular' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Celulares' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText(/Agregar a la pantalla de inicio/)).toBeInTheDocument()
   })
 })
