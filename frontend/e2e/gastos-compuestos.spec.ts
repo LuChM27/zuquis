@@ -41,6 +41,8 @@ test('gasto compuesto: arriendo semanal creado y primera cuota pagada desde la c
   await form.getByLabel('Desde').fill('2026-12-01')
   await form.getByLabel('Hasta').fill('2026-12-31')
   await expect(form.getByRole('list', { name: 'Cuotas que se van a crear' }).getByRole('listitem')).toHaveCount(5)
+  // Que no se repita: cada corrida de la prueba no debe dejar arriendos creándose solos.
+  await form.getByRole('checkbox', { name: /Repetir el siguiente periodo/ }).uncheck()
   await form.getByRole('button', { name: 'Crear gasto compuesto' }).click()
   await expect(page.getByText(`${descripcion}: 5 cuotas creadas.`)).toBeVisible()
 

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.shared.dinero import Pesos
 from app.shared.esquemas import EdicionParcial
+from app.shared.fechas import hoy
 
 Fuente = Literal["caja", "banco", "duenos"]
 
@@ -99,6 +100,13 @@ class CompuestoCrear(BaseModel):
             raise ValueError("El periodo termina antes de empezar.")
         if (self.frecuencia == "cada_n_dias") != (self.cada_n is not None):
             raise ValueError("cada_n va solo con la frecuencia cada_n_dias.")
+        # Contra errores de digitación (2126 en vez de 2026, o 2016 con «repetir»).
+        if (self.hasta - self.desde).days >= 366:
+            raise ValueError("El periodo puede durar máximo un año.")
+        if self.repetir and (hoy() - self.desde).days > 366:
+            raise ValueError(
+                "Para repetirlo, el periodo debe empezar en el último año: revisa la fecha."
+            )
         return self
 
 
@@ -120,6 +128,13 @@ class CuotaEntrada(BaseModel):
 
 class CuotasEditar(BaseModel):
     cuotas: list[CuotaEntrada] = Field(min_length=1, max_length=400)
+
+    @model_validator(mode="after")
+    def _sin_repetidas(self) -> "CuotasEditar":
+        ids = [c.id for c in self.cuotas if c.id]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Una cuota aparece dos veces.")
+        return self
 
 
 class PagoCuota(BaseModel):

@@ -151,3 +151,28 @@ def test_permisos(cliente, arriendo_cat, crear_usuario, login):
     mesero = login(crear_usuario("mesero"))
     assert crear_compuesto(cliente, mesero, arriendo_cat).status_code == 403
     assert cliente.get(f"{API}/gastos-compuestos", headers=mesero).status_code == 403
+
+
+def test_limites_contra_errores_de_digitacion(cliente, admin, arriendo_cat, reloj):
+    reloj("2026-12-10T10:00:00-05:00")
+    # Un periodo de más de un año (p. ej. 2126 en vez de 2026) no se acepta.
+    r = crear_compuesto(cliente, admin, arriendo_cat, hasta="2126-12-31", frecuencia="diaria")
+    assert r.status_code == 422
+    # Repetir desde hace años (2016 en vez de 2026) tampoco: crearía decenas de periodos.
+    r = crear_compuesto(
+        cliente, admin, arriendo_cat, desde="2016-12-01", hasta="2016-12-31", repetir=True
+    )
+    assert r.status_code == 422
+    # Sin repetir, un gasto viejo sí se puede registrar.
+    r = crear_compuesto(cliente, admin, arriendo_cat, desde="2016-12-01", hasta="2016-12-31")
+    assert r.status_code == 201, r.text
+
+
+def test_cuotas_repetidas_en_la_edicion_se_rechazan(cliente, admin, arriendo_cat):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    q = c["cuotas"][0]
+    cuotas = [{"id": q["id"], "fecha": q["fecha"], "monto": q["monto"]}] * 2
+    r = cliente.put(
+        f"{API}/gastos-compuestos/{c['id']}/cuotas", headers=admin, json={"cuotas": cuotas}
+    )
+    assert r.status_code == 422

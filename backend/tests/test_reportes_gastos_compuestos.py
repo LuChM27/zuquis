@@ -129,3 +129,13 @@ def test_la_tarea_nocturna_crea_el_siguiente_periodo(
         f.categoria == "Arriendo del local"
         for f in gastos_por(db, _periodo(date(2027, 1, 1), date(2027, 1, 31)))
     )
+
+
+def test_el_reporte_incluye_el_periodo_siguiente_aunque_nadie_abra_por_pagar(
+    cliente, admin, db, arriendo_cat, reloj
+):
+    reloj("2026-12-10T10:00:00-05:00")
+    crear_compuesto(cliente, admin, arriendo_cat, repetir=True)
+    # Pasó la fiesta de fin de año con el PC apagado: lo primero que se abre es el reporte.
+    reloj("2027-01-20T10:00:00-05:00")
+    assert totales(db, _periodo(date(2027, 1, 1), date(2027, 1, 31))).gastos == 1_200_000

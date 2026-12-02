@@ -94,13 +94,13 @@ def devengado_rango(compuesto, cuotas, r_desde: date, r_hasta: date) -> int:
 
 
 def siguiente_periodo(desde: date, hasta: date) -> tuple[date, date]:
-    """Si el periodo es un mes calendario completo, el mes siguiente; si no, la misma cantidad
-    de días a continuación."""
-    if desde.day == 1 and hasta == date(
-        desde.year, desde.month, calendar.monthrange(desde.year, desde.month)[1]
-    ):
-        nuevo = _sumar_meses(desde, 1)
-        return nuevo, date(nuevo.year, nuevo.month, calendar.monthrange(nuevo.year, nuevo.month)[1])
+    """Si el periodo dura meses exactos (un mes, del 15 al 14, un semestre, un año), el
+    siguiente dura los mismos meses: así no se corre unos días cada vez. Si no, la misma
+    cantidad de días a continuación."""
+    for meses in range(1, 25):
+        if hasta == _sumar_meses(desde, meses) - timedelta(1):
+            inicio = _sumar_meses(desde, meses)
+            return inicio, _sumar_meses(desde, 2 * meses) - timedelta(1)
     dias = (hasta - desde).days
     inicio = hasta + timedelta(1)
     return inicio, inicio + timedelta(dias)
@@ -109,6 +109,8 @@ def siguiente_periodo(desde: date, hasta: date) -> tuple[date, date]:
 # --- Servicio ---------------------------------------------------------------------------------
 
 PROXIMOS_DIAS = 30
+# Tope de periodos que se crean de una vez: protege de un año mal escrito.
+MAXIMO_POR_VEZ = 60
 
 
 def obtener(
@@ -321,7 +323,7 @@ def repetir_vencidos(db: Session, sede_id: uuid.UUID | None, dia: date) -> int:
     día varios periodos si el PC estuvo apagado; con el bloqueo nunca se crea uno dos veces."""
     db.execute(text("SELECT pg_advisory_xact_lock(727066)"))
     creados = 0
-    while True:
+    while creados < MAXIMO_POR_VEZ:
         consulta = select(GastoCompuesto).where(
             GastoCompuesto.estado == "vigente",
             GastoCompuesto.repetir.is_(True),
@@ -371,6 +373,7 @@ def repetir_vencidos(db: Session, sede_id: uuid.UUID | None, dia: date) -> int:
                 sede_id=previo.sede_id,
             )
             creados += 1
+    return creados
 
 
 def por_pagar(db: Session, ctx: Contexto) -> list[CuotaPorPagar]:
@@ -480,6 +483,9 @@ def _meses(desde: date, hasta: date) -> list[tuple[date, date]]:
 
 
 def _vigentes(db: Session, sede_id: uuid.UUID) -> list[GastoCompuesto]:
+    # Antes de contar, los periodos que se repiten y ya debían existir: un reporte abierto
+    # antes que «Por pagar» (o sin la tarea nocturna) también los cuenta.
+    repetir_vencidos(db, sede_id, hoy())
     return list(
         db.scalars(
             select(GastoCompuesto).where(

@@ -118,3 +118,23 @@ def test_siguiente_periodo():
         date(2026, 12, 19),
         date(2027, 1, 1),
     )
+
+
+def test_siguiente_periodo_de_varios_meses_y_a_mitad_de_mes():
+    # Semestre, año (también bisiesto) y arriendo del 15 al 14: no se corren.
+    assert siguiente_periodo(date(2026, 1, 1), date(2026, 6, 30)) == (
+        date(2026, 7, 1),
+        date(2026, 12, 31),
+    )
+    assert siguiente_periodo(date(2027, 1, 1), date(2027, 12, 31)) == (
+        date(2028, 1, 1),
+        date(2028, 12, 31),
+    )
+    assert siguiente_periodo(date(2026, 12, 15), date(2027, 1, 14)) == (
+        date(2027, 1, 15),
+        date(2027, 2, 14),
+    )
+    assert siguiente_periodo(date(2027, 1, 15), date(2027, 2, 14)) == (
+        date(2027, 2, 15),
+        date(2027, 3, 14),
+    )
