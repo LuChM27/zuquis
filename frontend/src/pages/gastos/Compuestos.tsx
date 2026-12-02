@@ -106,6 +106,7 @@ function DialogoNuevo({ alCerrar }: { alCerrar: () => void }) {
     descripcion: descripcion.trim().length < 3 ? 'Describe el gasto (mínimo 3 letras).' : undefined,
     total: !total ? 'Escribe el total.' : undefined,
     periodo: hasta < desde ? 'La fecha final va después de la inicial.' : undefined,
+    cadaN: frecuencia === 'cada_n_dias' && !n ? 'Escribe cada cuántos días (de 1 a 365).' : undefined,
   }
 
   const crear = useMutation({
@@ -118,6 +119,7 @@ function DialogoNuevo({ alCerrar }: { alCerrar: () => void }) {
     onSuccess: (c) => {
       avisar(`${c.descripcion}: ${c.cuotas.length} cuotas creadas.`)
       void clienteQuery.invalidateQueries({ queryKey: ['gastos-compuestos'] })
+      void clienteQuery.invalidateQueries({ queryKey: ['reportes'] })
       alCerrar()
     },
     onError: (e) => avisar(e instanceof ErrorApi ? e.message : 'No se pudo crear.', 'error'),
@@ -163,7 +165,16 @@ function DialogoNuevo({ alCerrar }: { alCerrar: () => void }) {
             ))}
           </Selector>
           {frecuencia === 'cada_n_dias' && (
-            <Campo etiqueta="Cada cuántos días" type="number" min={1} max={365} inputMode="numeric" value={cadaN} onChange={(e) => setCadaN(e.target.value)} />
+            <Campo
+              etiqueta="Cada cuántos días"
+              type="number"
+              min={1}
+              max={365}
+              inputMode="numeric"
+              value={cadaN}
+              onChange={(e) => setCadaN(e.target.value)}
+              error={intento ? errores.cadaN : undefined}
+            />
           )}
           <fieldset>
             <legend className="mb-1.5 text-sm font-semibold">En los reportes se reparte</legend>
@@ -211,30 +222,53 @@ function DialogoNuevo({ alCerrar }: { alCerrar: () => void }) {
   )
 }
 
+interface Borrador {
+  id?: string
+  fecha: string
+  monto: number | null
+  tiene_pagos: boolean
+  pagado: number
+  pendiente: number
+}
+
 function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) {
   const { puede } = useSesion()
   const { avisar } = useAvisos()
   const clienteQuery = useQueryClient()
   const detalle = useQuery({ queryKey: ['gastos-compuestos', id], queryFn: () => api<GastoCompuesto>(`/gastos-compuestos/${id}`) })
-  const [edicion, setEdicion] = useState<Record<string, { fecha: string; monto: number | null }>>({})
+  // Borrador de cuotas: null mientras no se toca; las nuevas no tienen id.
+  const [borrador, setBorrador] = useState<Borrador[] | null>(null)
+  const [periodo, setPeriodo] = useState<{ desde: string; hasta: string; reparto: Reparto } | null>(null)
   const [anulando, setAnulando] = useState(false)
   const [motivo, setMotivo] = useState('')
 
   const actualizar = (c: GastoCompuesto) => {
     clienteQuery.setQueryData(['gastos-compuestos', id], c)
     void clienteQuery.invalidateQueries({ queryKey: ['gastos-compuestos'] })
+    // Cambian las cifras de utilidad y gastos.
+    void clienteQuery.invalidateQueries({ queryKey: ['reportes'] })
   }
   const error = (e: Error) => avisar(e instanceof ErrorApi ? e.message : 'No se pudo guardar.', 'error')
   const guardarCuotas = useMutation({
-    mutationFn: (c: GastoCompuesto) =>
+    mutationFn: (cuotas: Borrador[]) =>
       api<GastoCompuesto>(`/gastos-compuestos/${id}/cuotas`, {
         method: 'PUT',
-        json: { cuotas: c.cuotas.map((q) => ({ id: q.id, fecha: edicion[q.id]?.fecha ?? q.fecha, monto: edicion[q.id]?.monto ?? q.monto })) },
+        json: { cuotas: cuotas.map((q) => ({ ...(q.id ? { id: q.id } : {}), fecha: q.fecha, monto: q.monto })) },
       }),
     onSuccess: (c) => {
-      setEdicion({})
+      setBorrador(null)
       actualizar(c)
       avisar('Cuotas guardadas.')
+    },
+    onError: error,
+  })
+  const guardarPeriodo = useMutation({
+    mutationFn: (datos: { desde: string; hasta: string; reparto: Reparto }) =>
+      api<GastoCompuesto>(`/gastos-compuestos/${id}`, { method: 'PATCH', json: datos }),
+    onSuccess: (c) => {
+      setPeriodo(null)
+      actualizar(c)
+      avisar('Periodo guardado.')
     },
     onError: error,
   })
@@ -279,43 +313,97 @@ function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) 
           <p className="text-sm text-cafe-medio">
             {fecha(c.desde)} – {fecha(c.hasta)} · {c.categoria} · {FRECUENCIAS[c.frecuencia]} · se reparte {REPARTOS[c.reparto].texto.toLowerCase()}
           </p>
+          {puede('gastos.crear') && (
+            <div className="grid gap-3 rounded-control border border-linea p-3.5">
+              <h3 className="font-semibold">Periodo y reparto</h3>
+              {(() => {
+                const p = periodo ?? { desde: c.desde, hasta: c.hasta, reparto: c.reparto }
+                return (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <Campo etiqueta="Desde" type="date" value={p.desde} onChange={(e) => setPeriodo({ ...p, desde: e.target.value })} />
+                      <Campo etiqueta="Hasta" type="date" value={p.hasta} onChange={(e) => setPeriodo({ ...p, hasta: e.target.value })} />
+                      <Selector etiqueta="Se reparte" value={p.reparto} onChange={(e) => setPeriodo({ ...p, reparto: e.target.value as Reparto })}>
+                        {(Object.keys(REPARTOS) as Reparto[]).map((r) => (
+                          <option key={r} value={r}>
+                            {REPARTOS[r].texto}
+                          </option>
+                        ))}
+                      </Selector>
+                    </div>
+                    {periodo && (
+                      <Boton
+                        className="justify-self-start"
+                        disabled={guardarPeriodo.isPending || p.hasta < p.desde}
+                        onClick={() => guardarPeriodo.mutate(p)}
+                      >
+                        {p.hasta < p.desde ? 'La fecha final va después de la inicial' : guardarPeriodo.isPending ? 'Guardando…' : 'Guardar periodo'}
+                      </Boton>
+                    )}
+                  </>
+                )
+              })()}
+            </div>
+          )}
           <div>
             <h3 className="mb-2 font-semibold">Cuotas</h3>
-            <ul className="grid gap-2">
-              {c.cuotas.map((q) => (
-                <li key={q.id} className="grid grid-cols-1 items-end gap-2 border-b border-linea pb-2 sm:grid-cols-[auto_1fr_1fr_auto]">
-                  <span className="font-semibold">Cuota {q.numero}</span>
-                  {q.tiene_pagos || !puede('gastos.crear') ? (
-                    <>
-                      <span>{fecha(q.fecha)}</span>
-                      <span>{pesos(q.monto)}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Campo
-                        etiqueta={`Fecha de la cuota ${q.numero}`}
-                        type="date"
-                        value={edicion[q.id]?.fecha ?? q.fecha}
-                        onChange={(e) => setEdicion((x) => ({ ...x, [q.id]: { fecha: e.target.value, monto: x[q.id]?.monto ?? q.monto } }))}
-                      />
-                      <CampoDinero
-                        etiqueta={`Valor de la cuota ${q.numero}`}
-                        valor={edicion[q.id]?.monto ?? q.monto}
-                        alCambiar={(v) => setEdicion((x) => ({ ...x, [q.id]: { fecha: x[q.id]?.fecha ?? q.fecha, monto: v } }))}
-                      />
-                    </>
+            {(() => {
+              const cuotas: Borrador[] =
+                borrador ?? c.cuotas.map((q) => ({ id: q.id, fecha: q.fecha, monto: q.monto, tiene_pagos: q.tiene_pagos, pagado: q.pagado, pendiente: q.pendiente }))
+              const editable = puede('gastos.crear')
+              const cambiar = (i: number, cambio: Partial<Borrador>) => setBorrador(cuotas.map((q, k) => (k === i ? { ...q, ...cambio } : q)))
+              return (
+                <>
+                  <ul className="grid gap-2">
+                    {cuotas.map((q, i) => (
+                      <li key={q.id ?? `nueva-${i}`} className="grid grid-cols-1 items-end gap-2 border-b border-linea pb-2 sm:grid-cols-[auto_1fr_1fr_auto]">
+                        <span className="font-semibold">Cuota {i + 1}</span>
+                        {q.tiene_pagos || !editable ? (
+                          <>
+                            <span>{fecha(q.fecha)}</span>
+                            <span>{pesos(q.monto ?? 0)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Campo etiqueta={`Fecha de la cuota ${i + 1}`} type="date" value={q.fecha} onChange={(e) => cambiar(i, { fecha: e.target.value })} />
+                            <CampoDinero etiqueta={`Valor de la cuota ${i + 1}`} valor={q.monto} alCambiar={(v) => cambiar(i, { monto: v })} />
+                          </>
+                        )}
+                        <span className="flex items-center gap-2 text-sm">
+                          {q.pendiente === 0 ? <Chip tono="exito">Pagada</Chip> : q.pagado > 0 ? `Falta ${pesos(q.pendiente)}` : 'Sin pagos'}
+                          {editable && !q.tiene_pagos && cuotas.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`Quitar la cuota ${i + 1}`}
+                              onClick={() => setBorrador(cuotas.filter((_, k) => k !== i))}
+                              className="font-semibold text-peligro-texto underline"
+                            >
+                              Quitar
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {editable && (
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      <Boton
+                        variante="secundario"
+                        onClick={() => setBorrador([...cuotas, { fecha: c.hasta, monto: null, tiene_pagos: false, pagado: 0, pendiente: 0 }])}
+                      >
+                        Agregar cuota
+                      </Boton>
+                      {borrador && (
+                        <Boton disabled={guardarCuotas.isPending || cuotas.some((q) => !q.monto)} onClick={() => guardarCuotas.mutate(cuotas)}>
+                          {cuotas.some((q) => !q.monto) ? 'Falta el valor de una cuota' : guardarCuotas.isPending ? 'Guardando…' : 'Guardar cuotas'}
+                        </Boton>
+                      )}
+                    </div>
                   )}
-                  <span className="text-sm">
-                    {q.pendiente === 0 ? <Chip tono="exito">Pagada</Chip> : q.pagado > 0 ? `Falta ${pesos(q.pendiente)}` : 'Sin pagos'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {Object.keys(edicion).length > 0 && (
-              <Boton className="mt-3" disabled={guardarCuotas.isPending || Object.values(edicion).some((e) => !e.monto)} onClick={() => guardarCuotas.mutate(c)}>
-                {guardarCuotas.isPending ? 'Guardando…' : 'Guardar cuotas'}
-              </Boton>
-            )}
+                  {borrador && <p className="mt-2 text-sm text-cafe-medio">El total pasa a ser la suma de las cuotas: {pesos(cuotas.reduce((s, q) => s + (q.monto ?? 0), 0))}.</p>}
+                </>
+              )
+            })()}
           </div>
           {c.pagos.length > 0 && (
             <div>

@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.deps import Contexto
 from app.modules.auditoria.service import auditar
@@ -31,7 +31,7 @@ from app.shared.dinero import redondear_a_peso
 from app.shared.errores import Conflicto, NoEncontrado
 from app.shared.fechas import ahora, hoy
 
-PASO_DIAS = {"diaria": 1, "semanal": 7, "quincenal": 15}
+PASO_DIAS = {"diaria": 1, "semanal": 7}
 
 
 def _sumar_meses(base: date, meses: int) -> date:
@@ -46,6 +46,13 @@ def fechas_cuotas(desde: date, hasta: date, frecuencia: str, cada_n: int | None)
         fechas, n = [], 0
         while (f := _sumar_meses(desde, n)) <= hasta:
             fechas.append(f)
+            n += 1
+        return fechas
+    if frecuencia == "quincenal":
+        # El día de inicio y 15 días después, cada mes (el 1 y el 16): dos cuotas por mes.
+        fechas, n = [], 0
+        while (base := _sumar_meses(desde, n)) <= hasta:
+            fechas += [f for f in (base, base + timedelta(15)) if f <= hasta]
             n += 1
         return fechas
     paso = cada_n if frecuencia == "cada_n_dias" else PASO_DIAS[frecuencia]
@@ -283,15 +290,82 @@ def anular(db: Session, ctx: Contexto, compuesto_id: uuid.UUID, motivo: str) -> 
     return c
 
 
-def pagar_cuota(db: Session, ctx: Contexto, cuota_id: uuid.UUID, datos: PagoCuota) -> Gasto:
-    from app.modules.gastos import service as gastos
-
+def _cuota_bloqueada(
+    db: Session, ctx: Contexto, cuota_id: uuid.UUID
+) -> tuple[CuotaGasto, GastoCompuesto]:
+    """La cuota, leída otra vez después de bloquear su gasto compuesto: así una edición de
+    cuotas al mismo tiempo no deja un monto viejo."""
     cuota = db.get(CuotaGasto, cuota_id)
     if cuota is None or cuota.sede_id != ctx.sede_id:
         raise NoEncontrado("la cuota", cuota_id)
     c = obtener(db, ctx, cuota.compuesto_id, bloquear=True)
+    cuota = db.get(CuotaGasto, cuota_id, populate_existing=True)
+    if cuota is None:
+        raise NoEncontrado("la cuota", cuota_id)
     if c.estado != "vigente":
         raise Conflicto("ANULADO", "Este gasto compuesto está anulado.")
+    return cuota, c
+
+
+def ligables(db: Session, ctx: Contexto, cuota_id: uuid.UUID) -> list[Gasto]:
+    """Gastos sueltos ya registrados que podrían ser el pago de esta cuota: misma categoría,
+    sin ligar, de los últimos 90 días y que no pasen de lo pendiente."""
+    cuota = db.get(CuotaGasto, cuota_id)
+    if cuota is None or cuota.sede_id != ctx.sede_id:
+        raise NoEncontrado("la cuota", cuota_id)
+    c = obtener(db, ctx, cuota.compuesto_id)
+    pendiente = cuota.monto - _pagado_por_cuota(db, c.id).get(cuota.id, 0)
+    return list(
+        db.scalars(
+            select(Gasto)
+            .where(
+                Gasto.sede_id == ctx.sede_id,
+                Gasto.estado == "registrado",
+                Gasto.compuesto_id.is_(None),
+                Gasto.encargo_id.is_(None),
+                Gasto.categoria_id == c.categoria_id,
+                Gasto.monto <= pendiente,
+                Gasto.fecha >= hoy() - timedelta(90),
+            )
+            .order_by(Gasto.fecha.desc())
+            .limit(20)
+        )
+    )
+
+
+def ligar_gasto(db: Session, ctx: Contexto, cuota_id: uuid.UUID, gasto_id: uuid.UUID) -> Gasto:
+    """Un gasto que se registró suelto (antes de crear el compuesto) pasa a ser el pago de la
+    cuota: deja de contar solo y cuenta lo que corresponde al rango, sin duplicar."""
+    cuota, c = _cuota_bloqueada(db, ctx, cuota_id)
+    gasto = db.get(Gasto, gasto_id, with_for_update=True)
+    if gasto is None or gasto.sede_id != ctx.sede_id:
+        raise NoEncontrado("el gasto", gasto_id)
+    if gasto.estado != "registrado" or gasto.compuesto_id or gasto.encargo_id:
+        raise Conflicto("NO_LIGABLE", "Ese gasto está anulado o ya está ligado a otra cosa.")
+    pendiente = cuota.monto - _pagado_por_cuota(db, c.id).get(cuota.id, 0)
+    if gasto.monto > pendiente:
+        raise Conflicto(
+            "MONTO_SUPERA_PENDIENTE",
+            f"Ese gasto es mayor que lo que le falta a la cuota ({pendiente:,}).".replace(",", "."),
+            {"pendiente": pendiente},
+        )
+    gasto.compuesto_id, gasto.cuota_id = c.id, cuota.id
+    db.flush()
+    auditar(
+        db,
+        ctx,
+        "ligar",
+        "gastos",
+        gasto.id,
+        despues={"compuesto": str(c.id), "cuota": cuota.numero, "monto": gasto.monto},
+    )
+    return gasto
+
+
+def pagar_cuota(db: Session, ctx: Contexto, cuota_id: uuid.UUID, datos: PagoCuota) -> Gasto:
+    from app.modules.gastos import service as gastos
+
+    cuota, c = _cuota_bloqueada(db, ctx, cuota_id)
     pendiente = cuota.monto - _pagado_por_cuota(db, c.id).get(cuota.id, 0)
     if datos.monto > pendiente:
         raise Conflicto(
@@ -327,7 +401,9 @@ def repetir_vencidos(db: Session, sede_id: uuid.UUID | None, dia: date) -> int:
         consulta = select(GastoCompuesto).where(
             GastoCompuesto.estado == "vigente",
             GastoCompuesto.repetir.is_(True),
-            GastoCompuesto.hasta < dia,
+            # Con anticipación: el periodo siguiente existe 30 días antes de empezar, así su
+            # primera cuota ya sale en «Por pagar».
+            GastoCompuesto.hasta < dia + timedelta(PROXIMOS_DIAS),
             ~GastoCompuesto.id.in_(
                 select(GastoCompuesto.anterior_id).where(GastoCompuesto.anterior_id.isnot(None))
             ),
@@ -381,12 +457,22 @@ def por_pagar(db: Session, ctx: Contexto) -> list[CuotaPorPagar]:
     repetir_vencidos(db, ctx.sede_id, dia)
     limite = dia + timedelta(PROXIMOS_DIAS)
     filas = []
+    pagado = dict(
+        db.execute(
+            select(Gasto.cuota_id, func.sum(Gasto.monto))
+            .where(
+                Gasto.sede_id == ctx.sede_id,
+                Gasto.cuota_id.isnot(None),
+                Gasto.estado == "registrado",
+            )
+            .group_by(Gasto.cuota_id)
+        ).all()
+    )
     for c in db.scalars(
-        select(GastoCompuesto).where(
-            GastoCompuesto.sede_id == ctx.sede_id, GastoCompuesto.estado == "vigente"
-        )
+        select(GastoCompuesto)
+        .where(GastoCompuesto.sede_id == ctx.sede_id, GastoCompuesto.estado == "vigente")
+        .options(selectinload(GastoCompuesto.cuotas))
     ):
-        pagado = _pagado_por_cuota(db, c.id)
         for q in c.cuotas:
             pendiente = q.monto - pagado.get(q.id, 0)
             if pendiente > 0 and q.fecha <= limite:
@@ -482,15 +568,22 @@ def _meses(desde: date, hasta: date) -> list[tuple[date, date]]:
     return tramos
 
 
-def _vigentes(db: Session, sede_id: uuid.UUID) -> list[GastoCompuesto]:
+def _vigentes(db: Session, sede_id: uuid.UUID, desde: date, hasta: date) -> list[GastoCompuesto]:
+    """Los compuestos vigentes que pueden tocar el rango, con sus cuotas en una sola consulta."""
     # Antes de contar, los periodos que se repiten y ya debían existir: un reporte abierto
     # antes que «Por pagar» (o sin la tarea nocturna) también los cuenta.
     repetir_vencidos(db, sede_id, hoy())
     return list(
         db.scalars(
-            select(GastoCompuesto).where(
-                GastoCompuesto.sede_id == sede_id, GastoCompuesto.estado == "vigente"
+            select(GastoCompuesto)
+            .where(
+                GastoCompuesto.sede_id == sede_id,
+                GastoCompuesto.estado == "vigente",
+                # Por cuotas, una cuota puede caer fuera del periodo: esos se revisan todos.
+                (GastoCompuesto.reparto == "cuotas")
+                | ((GastoCompuesto.desde <= hasta) & (GastoCompuesto.hasta >= desde)),
             )
+            .options(selectinload(GastoCompuesto.cuotas))
         )
     )
 
@@ -500,7 +593,7 @@ def devengado_por_mes(
 ) -> list[tuple[GastoCompuesto, str, int]]:
     """(compuesto, "AAAA-MM", monto) de lo que le corresponde a cada mes del rango."""
     filas = []
-    for c in _vigentes(db, sede_id):
+    for c in _vigentes(db, sede_id, desde, hasta):
         for ini, fin in _meses(desde, hasta):
             monto = devengado_rango(c, c.cuotas, ini, fin)
             if monto:
@@ -510,7 +603,9 @@ def devengado_por_mes(
 
 def devengado_total(db: Session, sede_id: uuid.UUID, desde: date, hasta: date) -> tuple[int, int]:
     """(monto, cuántos compuestos aportan) en el rango."""
-    montos = [devengado_rango(c, c.cuotas, desde, hasta) for c in _vigentes(db, sede_id)]
+    montos = [
+        devengado_rango(c, c.cuotas, desde, hasta) for c in _vigentes(db, sede_id, desde, hasta)
+    ]
     return sum(montos), sum(1 for m in montos if m)
 
 
@@ -518,7 +613,7 @@ def resumen_rango(db: Session, sede_id: uuid.UUID, desde: date, hasta: date) -> 
     """Una fila por compuesto que toca el rango: lo que le corresponde, lo pagado hasta el
     final del rango y lo que falta."""
     filas = []
-    for c in sorted(_vigentes(db, sede_id), key=lambda x: (x.desde, x.descripcion)):
+    for c in sorted(_vigentes(db, sede_id, desde, hasta), key=lambda x: (x.desde, x.descripcion)):
         devengado = devengado_rango(c, c.cuotas, desde, hasta)
         if not devengado and (c.hasta < desde or c.desde > hasta):
             continue

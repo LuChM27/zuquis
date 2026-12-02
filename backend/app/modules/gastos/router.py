@@ -21,6 +21,7 @@ from app.modules.gastos.schemas import (
     Fuente,
     GastoCrear,
     GastoSalida,
+    LigarGasto,
     PagoCuota,
 )
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
@@ -213,5 +214,28 @@ def pagar_cuota(
         mode="json"
     )
     idem.guardar(db, 201, salida)
+    db.commit()
+    return salida
+
+
+@router.get("/gastos-compuestos/cuotas/{cuota_id}/ligables", response_model=list[GastoSalida])
+def gastos_ligables(
+    cuota_id: uuid.UUID,
+    ctx: Contexto = Depends(requiere("gastos.crear")),
+    db: Session = Depends(obtener_db),
+):
+    """Gastos ya registrados sueltos que pueden ser el pago de esta cuota."""
+    return [service.salida(db, g) for g in compuestos.ligables(db, ctx, cuota_id)]
+
+
+@router.post("/gastos-compuestos/cuotas/{cuota_id}/ligar", response_model=GastoSalida)
+def ligar_gasto(
+    cuota_id: uuid.UUID,
+    datos: LigarGasto,
+    ctx: Contexto = Depends(requiere("gastos.crear")),
+    db: Session = Depends(obtener_db),
+):
+    g = compuestos.ligar_gasto(db, ctx, cuota_id, datos.gasto_id)
+    salida = service.salida(db, g)
     db.commit()
     return salida

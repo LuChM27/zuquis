@@ -185,3 +185,7 @@ class CuotaPorPagar(BaseModel):
     fecha: date
     pendiente: int
     vencida: bool
+
+
+class LigarGasto(BaseModel):
+    gasto_id: uuid.UUID

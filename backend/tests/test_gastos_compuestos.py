@@ -123,8 +123,9 @@ def test_por_pagar_vencidas_primero(cliente, admin, arriendo_cat, reloj):
 def test_repetir_pone_al_dia_y_no_duplica(cliente, admin, db, arriendo_cat):
     crear_compuesto(cliente, admin, arriendo_cat, repetir=True)
     crear_compuesto(cliente, admin, arriendo_cat, descripcion="Internet")  # no repite
+    # Con 30 días de anticipación: al 15 de marzo ya existe el de abril.
     creados = compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2027, 3, 15))
-    assert creados == 3
+    assert creados == 4
     assert compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2027, 3, 15)) == 0
     periodos = sorted(
         (g.desde, g.hasta)
@@ -137,6 +138,7 @@ def test_repetir_pone_al_dia_y_no_duplica(cliente, admin, db, arriendo_cat):
         (date(2027, 1, 1), date(2027, 1, 31)),
         (date(2027, 2, 1), date(2027, 2, 28)),
         (date(2027, 3, 1), date(2027, 3, 31)),
+        (date(2027, 4, 1), date(2027, 4, 30)),
     ]
 
 
@@ -176,3 +178,63 @@ def test_cuotas_repetidas_en_la_edicion_se_rechazan(cliente, admin, arriendo_cat
         f"{API}/gastos-compuestos/{c['id']}/cuotas", headers=admin, json={"cuotas": cuotas}
     )
     assert r.status_code == 422
+
+
+def test_el_siguiente_aparece_en_por_pagar_antes_de_empezar(cliente, admin, arriendo_cat, reloj):
+    reloj("2026-12-20T10:00:00-05:00")
+    crear_compuesto(cliente, admin, arriendo_cat, repetir=True)
+    fechas = [
+        f["fecha"] for f in cliente.get(f"{API}/gastos-compuestos/por-pagar", headers=admin).json()
+    ]
+    assert "2027-01-01" in fechas
+
+
+def test_ligar_un_gasto_ya_registrado(cliente, admin, db, arriendo_cat, metodos):
+    from app.modules.reportes.cifras import totales
+    from app.modules.reportes.periodo import Periodo
+
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    suelto = cliente.post(
+        f"{API}/gastos",
+        headers=admin,
+        json={
+            "fecha": "2026-12-02",
+            "categoria_id": arriendo_cat,
+            "descripcion": "Arriendo semana 1",
+            "monto": 240_000,
+            "metodo_pago_id": metodos["Bancolombia"],
+            "fuente": "banco",
+        },
+    ).json()
+    cuota = c["cuotas"][0]["id"]
+    url = f"{API}/gastos-compuestos/cuotas/{cuota}/ligar"
+    r = cliente.post(url, headers=admin, json={"gasto_id": suelto["id"]})
+    assert r.status_code == 200, r.text
+    assert (r.json()["compuesto_id"], r.json()["cuota_id"]) == (c["id"], cuota)
+    q = cliente.get(f"{API}/gastos-compuestos/{c['id']}", headers=admin).json()["cuotas"][0]
+    assert q["pendiente"] == 0
+    # Ya no cuenta dos veces: solo lo que corresponde al mes.
+    p = Periodo(sede_id=SEDE_PRINCIPAL, desde=date(2026, 12, 1), hasta=date(2026, 12, 31))
+    assert totales(db, p).gastos == 1_200_000
+    # Uno ya ligado, o más grande que lo pendiente, no se liga.
+    assert cliente.post(url, headers=admin, json={"gasto_id": suelto["id"]}).status_code == 409
+
+
+def test_candidatos_para_ligar(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    for monto in (200_000, 500_000):
+        cliente.post(
+            f"{API}/gastos",
+            headers=admin,
+            json={
+                "fecha": "2026-12-02",
+                "categoria_id": arriendo_cat,
+                "descripcion": f"Arriendo {monto}",
+                "monto": monto,
+                "metodo_pago_id": metodos["Bancolombia"],
+                "fuente": "banco",
+            },
+        )
+    cuota = c["cuotas"][0]["id"]
+    r = cliente.get(f"{API}/gastos-compuestos/cuotas/{cuota}/ligables", headers=admin)
+    assert [g["monto"] for g in r.json()] == [200_000]

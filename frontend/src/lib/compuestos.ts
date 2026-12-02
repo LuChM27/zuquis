@@ -10,7 +10,7 @@ export type Reparto = 'dias' | 'cuotas'
 export const FRECUENCIAS: Record<Frecuencia, string> = {
   diaria: 'Cada día',
   semanal: 'Cada semana',
-  quincenal: 'Cada quincena (15 días)',
+  quincenal: 'Cada quincena (dos veces al mes)',
   mensual: 'Cada mes',
   cada_n_dias: 'Cada cierto número de días',
 }
@@ -62,7 +62,7 @@ export interface CuotaPorPagar {
   vencida: boolean
 }
 
-const PASO: Partial<Record<Frecuencia, number>> = { diaria: 1, semanal: 7, quincenal: 15 }
+const PASO: Partial<Record<Frecuencia, number>> = { diaria: 1, semanal: 7 }
 
 /** Fecha ISO (AAAA-MM-DD) ↔ día UTC, para sumar días sin líos de zona horaria. */
 const aDia = (iso: string) => new Date(`${iso}T00:00:00Z`)
@@ -87,6 +87,13 @@ export function vistaCuotas(total: number, desde: string, hasta: string, frecuen
       const f = sumarMeses(inicio, n)
       if (f > fin) break
       fechas.push(f)
+    }
+  } else if (frecuencia === 'quincenal') {
+    // El día de inicio y 15 días después, cada mes (el 1 y el 16).
+    for (let n = 0; ; n++) {
+      const base = sumarMeses(inicio, n)
+      if (base > fin) break
+      for (const f of [base, new Date(base.getTime() + 15 * 86_400_000)]) if (f <= fin) fechas.push(f)
     }
   } else {
     const paso = frecuencia === 'cada_n_dias' ? cadaN : PASO[frecuencia]

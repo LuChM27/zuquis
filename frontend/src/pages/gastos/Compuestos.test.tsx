@@ -21,6 +21,19 @@ const RESPUESTAS: Record<string, unknown> = {
   '/api/v1/categorias-gasto': [{ id: 'cat1', nombre: 'Arriendo del local', cuenta_puc: '5120', activa: true }],
   '/api/v1/caja/actual': { abierta: true, sesion: null, esperado: [] },
   'POST /api/v1/gastos-compuestos/cuotas/q1/pagar': { id: 'g1', monto: 240000 },
+  '/api/v1/gastos-compuestos/cuotas/q1/ligables': [
+    { id: 'g9', fecha: '2026-12-02', descripcion: 'Arriendo semana 1', monto: 240000, metodo: 'Bancolombia', fuente: 'banco' },
+  ],
+  'POST /api/v1/gastos-compuestos/cuotas/q1/ligar': { id: 'g9', monto: 240000 },
+  '/api/v1/gastos-compuestos/c1': {
+    id: 'c1', categoria_id: 'cat1', categoria: 'Arriendo del local', descripcion: 'Arriendo diciembre', proveedor_id: null,
+    total: 480000, desde: '2026-12-01', hasta: '2026-12-31', reparto: 'dias', frecuencia: 'quincenal', cada_n: null, repetir: true,
+    estado: 'vigente', pagado: 0, pendiente: 480000, devengado_hoy: 0, pagos: [],
+    cuotas: [
+      { id: 'q1', numero: 1, fecha: '2026-12-01', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false },
+      { id: 'q2', numero: 2, fecha: '2026-12-16', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false },
+    ],
+  },
 }
 const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = []
 
@@ -68,6 +81,17 @@ describe('Por pagar', () => {
     expect(llamadas.find((l) => l.url.endsWith('/cuotas/q1/pagar'))?.cuerpo).toMatchObject({ monto: 240000, fuente: 'banco', metodo_pago_id: 'bn' })
   })
 
+  it('liga un gasto que ya se había registrado suelto', async () => {
+    montar(<PorPagar />)
+    const vencida = await screen.findByRole('listitem', { name: /cuota 1 de 5/ })
+    await userEvent.click(within(vencida).getByRole('button', { name: /Pagar/ }))
+    const dialogo = await screen.findByRole('dialog')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Ya estaba registrado como gasto' }))
+    await userEvent.click(await within(dialogo).findByRole('button', { name: /Arriendo semana 1/ }))
+    await waitFor(() => expect(llamadas.some((l) => l.url.endsWith('/cuotas/q1/ligar'))).toBe(true))
+    expect(llamadas.find((l) => l.url.endsWith('/cuotas/q1/ligar'))?.cuerpo).toEqual({ gasto_id: 'g9' })
+  })
+
   it('sin cuotas lo dice', async () => {
     const antes = RESPUESTAS['/api/v1/gastos-compuestos/por-pagar']
     RESPUESTAS['/api/v1/gastos-compuestos/por-pagar'] = []
@@ -91,6 +115,23 @@ describe('Gastos compuestos', () => {
     const vista = within(dialogo).getByRole('list', { name: 'Cuotas que se van a crear' })
     expect(within(vista).getAllByRole('listitem')).toHaveLength(5)
     expect(within(vista).getAllByText(/240\.000/)).toHaveLength(5)
+  })
+
+  it('en el detalle se agrega una cuota y se guarda con las demás', async () => {
+    RESPUESTAS['/api/v1/gastos-compuestos?estado=vigente'] = [RESPUESTAS['/api/v1/gastos-compuestos/c1']]
+    RESPUESTAS['PUT /api/v1/gastos-compuestos/c1/cuotas'] = RESPUESTAS['/api/v1/gastos-compuestos/c1']
+    montar(<Compuestos />)
+    await userEvent.click(await screen.findByRole('button', { name: /Arriendo diciembre/ }))
+    const dialogo = await screen.findByRole('dialog')
+    await userEvent.click(await within(dialogo).findByRole('button', { name: 'Agregar cuota' }))
+    expect(within(dialogo).getByRole('button', { name: 'Falta el valor de una cuota' })).toBeDisabled()
+    await userEvent.type(within(dialogo).getByLabelText('Valor de la cuota 3'), '240000')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar cuotas' }))
+    await waitFor(() => expect(llamadas.some((l) => l.metodo === 'PUT')).toBe(true))
+    const cuotas = (llamadas.find((l) => l.metodo === 'PUT')?.cuerpo as { cuotas: { id?: string }[] }).cuotas
+    expect(cuotas).toHaveLength(3)
+    expect(cuotas[2].id).toBeUndefined()
+    RESPUESTAS['/api/v1/gastos-compuestos?estado=vigente'] = []
   })
 
   it('sin permiso de crear gastos no aparece el botón', async () => {

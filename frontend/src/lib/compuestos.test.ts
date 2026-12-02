@@ -24,7 +24,10 @@ describe('cuotas de un gasto compuesto (igual que el backend)', () => {
 
   it('cada N días y quincenal', () => {
     expect(vistaCuotas(300, '2026-12-01', '2026-12-31', 'cada_n_dias', 10).map((c) => c.fecha.slice(8))).toEqual(['01', '11', '21', '31'])
-    expect(vistaCuotas(300, '2026-12-01', '2026-12-31', 'quincenal', null).map((c) => c.fecha.slice(8))).toEqual(['01', '16', '31'])
+    // Quincenal: el día de inicio y 15 días después, cada mes (igual que el backend).
+    expect(vistaCuotas(300, '2026-12-01', '2026-12-31', 'quincenal', null).map((c) => c.fecha.slice(8))).toEqual(['01', '16'])
+    expect(vistaCuotas(1000, '2027-01-01', '2027-02-28', 'quincenal', null).map((c) => c.fecha.slice(5))).toEqual(['01-01', '01-16', '02-01', '02-16'])
+    expect(vistaCuotas(1000, '2026-12-20', '2027-01-19', 'quincenal', null).map((c) => c.fecha.slice(5))).toEqual(['12-20', '01-04'])
   })
 
   it('sin datos completos no inventa cuotas', () => {

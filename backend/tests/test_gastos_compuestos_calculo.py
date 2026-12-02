@@ -48,11 +48,12 @@ def test_cada_n_dias_y_quincenal_y_diaria():
         21,
         31,
     ]
-    assert [f.day for f, _ in generar_cuotas(300, DIC_1, DIC_31, "quincenal", None)] == [
-        1,
-        16,
-        31,
-    ]
+    # Quincenal: el día de inicio y 15 días después, cada mes (el 1 y el 16).
+    assert [f.day for f, _ in generar_cuotas(300, DIC_1, DIC_31, "quincenal", None)] == [1, 16]
+    febrero = generar_cuotas(1000, date(2027, 1, 1), date(2027, 2, 28), "quincenal", None)
+    assert [f"{f:%m-%d}" for f, _ in febrero] == ["01-01", "01-16", "02-01", "02-16"]
+    desde_el_20 = generar_cuotas(1000, date(2026, 12, 20), date(2027, 1, 19), "quincenal", None)
+    assert [f"{f:%m-%d}" for f, _ in desde_el_20] == ["12-20", "01-04"]
     assert len(generar_cuotas(31_000, DIC_1, DIC_31, "diaria", None)) == 31
 
 
