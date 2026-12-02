@@ -464,3 +464,80 @@ def salida(db: Session, c: GastoCompuesto, con_pagos: bool = True) -> CompuestoS
         ],
         pagos=pagos,
     )
+
+
+# --- Para los reportes ------------------------------------------------------------------------
+
+
+def _meses(desde: date, hasta: date) -> list[tuple[date, date]]:
+    """El rango partido por meses calendario: el reporte de gastos los muestra por mes."""
+    tramos, inicio = [], desde
+    while inicio <= hasta:
+        fin_mes = date(inicio.year, inicio.month, calendar.monthrange(inicio.year, inicio.month)[1])
+        tramos.append((inicio, min(fin_mes, hasta)))
+        inicio = fin_mes + timedelta(1)
+    return tramos
+
+
+def _vigentes(db: Session, sede_id: uuid.UUID) -> list[GastoCompuesto]:
+    return list(
+        db.scalars(
+            select(GastoCompuesto).where(
+                GastoCompuesto.sede_id == sede_id, GastoCompuesto.estado == "vigente"
+            )
+        )
+    )
+
+
+def devengado_por_mes(
+    db: Session, sede_id: uuid.UUID, desde: date, hasta: date
+) -> list[tuple[GastoCompuesto, str, int]]:
+    """(compuesto, "AAAA-MM", monto) de lo que le corresponde a cada mes del rango."""
+    filas = []
+    for c in _vigentes(db, sede_id):
+        for ini, fin in _meses(desde, hasta):
+            monto = devengado_rango(c, c.cuotas, ini, fin)
+            if monto:
+                filas.append((c, f"{ini:%Y-%m}", monto))
+    return filas
+
+
+def devengado_total(db: Session, sede_id: uuid.UUID, desde: date, hasta: date) -> tuple[int, int]:
+    """(monto, cuántos compuestos aportan) en el rango."""
+    montos = [devengado_rango(c, c.cuotas, desde, hasta) for c in _vigentes(db, sede_id)]
+    return sum(montos), sum(1 for m in montos if m)
+
+
+def resumen_rango(db: Session, sede_id: uuid.UUID, desde: date, hasta: date) -> list[dict]:
+    """Una fila por compuesto que toca el rango: lo que le corresponde, lo pagado hasta el
+    final del rango y lo que falta."""
+    filas = []
+    for c in sorted(_vigentes(db, sede_id), key=lambda x: (x.desde, x.descripcion)):
+        devengado = devengado_rango(c, c.cuotas, desde, hasta)
+        if not devengado and (c.hasta < desde or c.desde > hasta):
+            continue
+        pagado = int(
+            db.scalar(
+                select(func.coalesce(func.sum(Gasto.monto), 0)).where(
+                    Gasto.compuesto_id == c.id,
+                    Gasto.estado == "registrado",
+                    Gasto.fecha <= hasta,
+                )
+            )
+        )
+        filas.append(
+            {
+                "descripcion": c.descripcion,
+                "periodo": f"{c.desde:%d/%m/%Y} – {c.hasta:%d/%m/%Y}",
+                "total": c.total,
+                "devengado": devengado,
+                "pagado": pagado,
+                "pendiente": max(0, c.total - pagado),
+            }
+        )
+    return filas
+
+
+def tarea_repetir(db: Session) -> int:
+    """Tarea nocturna: crea los periodos siguientes de todas las sedes."""
+    return repetir_vencidos(db, None, hoy())

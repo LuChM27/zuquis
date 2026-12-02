@@ -26,6 +26,7 @@ from app.modules.auth.models import Usuario
 from app.modules.carta.models import Categoria, Producto
 from app.modules.configuracion.models import MetodoPago
 from app.modules.encargos.models import Encargo
+from app.modules.gastos import compuestos
 from app.modules.gastos.models import Gasto
 from app.modules.inventario.models import Merma
 from app.modules.reportes.periodo import Periodo
@@ -123,10 +124,17 @@ def totales(db: Session, p: Periodo) -> Totales:
         Gasto.estado == "registrado",
     ]
     if p.caja_sesion_id:
+        # La caja de un cajero: lo que de verdad salió de esa caja, pagos de compuestos incluidos.
         gastos_filtro.append(Gasto.caja_sesion_id == p.caja_sesion_id)
+    else:
+        # Los pagos de un gasto compuesto no suman aquí: suma lo que le corresponde al rango (#66).
+        gastos_filtro.append(Gasto.compuesto_id.is_(None))
     gastos, n_gastos = db.execute(
         select(_suma(Gasto.monto), func.count()).where(*gastos_filtro)
     ).one()
+    if not p.caja_sesion_id:
+        devengado, n_compuestos = compuestos.devengado_total(db, p.sede_id, p.desde, p.hasta)
+        gastos, n_gastos = int(gastos) + devengado, n_gastos + n_compuestos
     if p.caja_sesion_id:
         # Mermas y cancelaciones son de la sede, no de una caja: el cajero no las ve.
         mermas = retenido = 0

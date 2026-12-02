@@ -16,6 +16,7 @@ from app.modules.compras.models import Compra, PagoCompra
 from app.modules.configuracion.models import MetodoPago
 from app.modules.domicilios.models import Domiciliario, Domicilio
 from app.modules.encargos.models import Encargo
+from app.modules.gastos import compuestos
 from app.modules.gastos.models import CategoriaGasto, Gasto
 from app.modules.reportes.cifras import _del_periodo, _suma, es_cortesia, local
 from app.modules.reportes.periodo import Periodo
@@ -43,7 +44,9 @@ def _gastos_vigentes(p: Periodo) -> list:
 
 
 def gastos_por(db: Session, p: Periodo) -> list[FilaGasto]:
-    """Gastos registrados (sin anulados) por categoría, fuente y mes, por ``gastos.fecha``."""
+    """Gastos registrados (sin anulados) por categoría, fuente y mes, por ``gastos.fecha``. Los
+    gastos compuestos van por lo que le corresponde a cada mes del rango, con fuente
+    ``compuesto``; sus pagos no se suman otra vez (#66)."""
     mes = func.to_char(Gasto.fecha, "YYYY-MM")
     filas = db.execute(
         select(
@@ -55,14 +58,30 @@ def gastos_por(db: Session, p: Periodo) -> list[FilaGasto]:
             func.count(),
         )
         .join(CategoriaGasto, CategoriaGasto.id == Gasto.categoria_id)
-        .where(*_gastos_vigentes(p))
+        .where(*_gastos_vigentes(p), Gasto.compuesto_id.is_(None))
         .group_by(CategoriaGasto.nombre, CategoriaGasto.cuenta_puc, Gasto.fuente, mes)
         .order_by(mes, func.sum(Gasto.monto).desc())
     ).all()
-    return [
+    sueltos = [
         FilaGasto(categoria=c, cuenta_puc=puc, fuente=f, mes=m, monto=int(t), n=int(n))
         for c, puc, f, m, t, n in filas
     ]
+    categorias = {
+        cat.id: cat
+        for cat in db.scalars(select(CategoriaGasto).where(CategoriaGasto.sede_id == p.sede_id))
+    }
+    devengados = [
+        FilaGasto(
+            categoria=categorias[c.categoria_id].nombre,
+            cuenta_puc=categorias[c.categoria_id].cuenta_puc,
+            fuente="compuesto",
+            mes=mes,
+            monto=monto,
+            n=1,
+        )
+        for c, mes, monto in compuestos.devengado_por_mes(db, p.sede_id, p.desde, p.hasta)
+    ]
+    return sueltos + devengados
 
 
 class FilaFlujo(BaseModel):
