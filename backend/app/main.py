@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core import permisos
 from app.core.config import obtener_config
 from app.core.db import SesionLocal, obtener_db
+from app.core.web import montar_web
 from app.modules.archivos.router import router as archivos_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.auth.router import router as auth_router
@@ -89,6 +91,8 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     ):
         api.include_router(router)
     app.include_router(api)
+    if web_dir := obtener_config().web_dir:
+        montar_web(app, Path(web_dir))
     return app
 
 

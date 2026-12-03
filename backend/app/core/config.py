@@ -36,6 +36,9 @@ class Configuracion(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     archivos_dir: str = "./archivos"
     archivos_max_bytes: int = 5 * 1024 * 1024
+    # Carpeta del frontend compilado (vite build). En el local la API lo sirve; en desarrollo
+    # no se define y lo sirve Vite.
+    web_dir: str | None = None
 
     @field_validator("jwt_secret")
     @classmethod
