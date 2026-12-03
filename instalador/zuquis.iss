@@ -100,13 +100,23 @@ end;
 
 procedure CargarImpresoras();
 var
-  Codigo: Integer;
+  Codigo, I, N: Integer;
   Lista: String;
+  Lineas: TArrayOfString;
 begin
   ExtractTemporaryFile('impresoras.ps1');
   Lista := ExpandConstant('{tmp}\impresoras.txt');
-  if PowerShell(ExpandConstant('{tmp}\impresoras.ps1'), '-Salida "' + Lista + '"', Codigo) and (Codigo = 0) then
-    LoadStringsFromFile(Lista, Impresoras);
+  if PowerShell(ExpandConstant('{tmp}\impresoras.ps1'), '-Salida "' + Lista + '"', Codigo) and (Codigo = 0) and
+     LoadStringsFromFile(Lista, Lineas) then begin
+    // Sin líneas vacías: el índice de la opción elegida es el de este arreglo.
+    N := 0;
+    for I := 0 to GetArrayLength(Lineas) - 1 do
+      if Trim(Lineas[I]) <> '' then begin
+        SetArrayLength(Impresoras, N + 1);
+        Impresoras[N] := Trim(Lineas[I]);
+        N := N + 1;
+      end;
+  end;
 end;
 
 procedure InitializeWizard();
@@ -130,8 +140,7 @@ begin
   if not EsActualizacion and not WizardSilent() then
     CargarImpresoras();
   for I := 0 to GetArrayLength(Impresoras) - 1 do
-    if Trim(Impresoras[I]) <> '' then
-      PaginaImpresora.Add(Impresoras[I]);
+    PaginaImpresora.Add(Impresoras[I]);
   PaginaImpresora.Add('Configurar después');
   PaginaImpresora.SelectedValueIndex := 0;
 end;
@@ -194,7 +203,7 @@ begin
   if WizardSilent() then
     Result := Parametro('IMPRESORA')
   else if PaginaImpresora.SelectedValueIndex < GetArrayLength(Impresoras) then
-    Result := PaginaImpresora.Values[PaginaImpresora.SelectedValueIndex]
+    Result := Impresoras[PaginaImpresora.SelectedValueIndex]
   else
     Result := '';
 end;
