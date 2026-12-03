@@ -89,8 +89,12 @@ begin
 end;
 
 function VersionInstalada(): String;
+var
+  Texto: AnsiString;
 begin
-  if not LoadStringFromFile(ExpandConstant('{app}\app\app\VERSION'), Result) then
+  if LoadStringFromFile(ExpandConstant('{app}\app\app\VERSION'), Texto) then
+    Result := Trim(String(Texto))
+  else
     Result := 'anterior';
 end;
 
