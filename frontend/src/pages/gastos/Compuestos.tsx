@@ -227,6 +227,7 @@ interface Borrador {
   fecha: string
   monto: number | null
   tiene_pagos: boolean
+  se_puede_quitar: boolean
   pagado: number
   pendiente: number
 }
@@ -331,6 +332,13 @@ function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) 
                         ))}
                       </Selector>
                     </div>
+                    {periodo && (p.desde !== c.desde || p.hasta !== c.hasta) && (
+                      <p className="text-sm text-cafe-medio">
+                        {c.cuotas.some((q) => !q.se_puede_quitar)
+                          ? 'Como ya hay pagos, las cuotas se quedan como están: ninguna puede quedar fuera del periodo.'
+                          : 'Las cuotas se vuelven a calcular para las fechas nuevas, con el mismo total.'}
+                      </p>
+                    )}
                     {periodo && (
                       <Boton
                         className="justify-self-start"
@@ -349,7 +357,16 @@ function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) 
             <h3 className="mb-2 font-semibold">Cuotas</h3>
             {(() => {
               const cuotas: Borrador[] =
-                borrador ?? c.cuotas.map((q) => ({ id: q.id, fecha: q.fecha, monto: q.monto, tiene_pagos: q.tiene_pagos, pagado: q.pagado, pendiente: q.pendiente }))
+                borrador ??
+                c.cuotas.map((q) => ({
+                  id: q.id,
+                  fecha: q.fecha,
+                  monto: q.monto,
+                  tiene_pagos: q.tiene_pagos,
+                  se_puede_quitar: q.se_puede_quitar,
+                  pagado: q.pagado,
+                  pendiente: q.pendiente,
+                }))
               const editable = puede('gastos.crear')
               const cambiar = (i: number, cambio: Partial<Borrador>) => setBorrador(cuotas.map((q, k) => (k === i ? { ...q, ...cambio } : q)))
               return (
@@ -370,8 +387,8 @@ function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) 
                           </>
                         )}
                         <span className="flex items-center gap-2 text-sm">
-                          {q.pendiente === 0 ? <Chip tono="exito">Pagada</Chip> : q.pagado > 0 ? `Falta ${pesos(q.pendiente)}` : 'Sin pagos'}
-                          {editable && !q.tiene_pagos && cuotas.length > 1 && (
+                          {q.pagado > 0 && q.pendiente === 0 ? <Chip tono="exito">Pagada</Chip> : q.pagado > 0 ? `Falta ${pesos(q.pendiente)}` : 'Sin pagos'}
+                          {editable && q.se_puede_quitar && cuotas.length > 1 && (
                             <button
                               type="button"
                               aria-label={`Quitar la cuota ${i + 1}`}
@@ -389,7 +406,7 @@ function DialogoDetalle({ id, alCerrar }: { id: string; alCerrar: () => void }) 
                     <div className="mt-3 flex flex-wrap gap-3">
                       <Boton
                         variante="secundario"
-                        onClick={() => setBorrador([...cuotas, { fecha: c.hasta, monto: null, tiene_pagos: false, pagado: 0, pendiente: 0 }])}
+                        onClick={() => setBorrador([...cuotas, { fecha: c.hasta, monto: null, tiene_pagos: false, se_puede_quitar: true, pagado: 0, pendiente: 0 }])}
                       >
                         Agregar cuota
                       </Boton>

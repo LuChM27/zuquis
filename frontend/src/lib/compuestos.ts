@@ -28,6 +28,8 @@ export interface CuotaCompuesto {
   pagado: number
   pendiente: number
   tiene_pagos: boolean
+  /** Ningún pago la nombra, ni uno anulado: se puede quitar. */
+  se_puede_quitar: boolean
 }
 
 export interface GastoCompuesto {

@@ -17,6 +17,7 @@ from app.modules.gastos.models import (
     CATEGORIAS_INICIALES,
     CategoriaGasto,
     Gasto,
+    GastoCompuesto,
 )
 from app.modules.gastos.schemas import CategoriaCrear, CategoriaEditar, GastoCrear, GastoSalida
 from app.shared.bd import guardar_unico
@@ -72,6 +73,23 @@ def editar_categoria(
             "Esta categoría la usan los gastos de decoración de los encargos: "
             "no se puede renombrar ni desactivar.",
         )
+    if cambios.get("activa") is False and c.activa:
+        # Sus cuotas se siguen pagando, pero no se crean periodos nuevos en una inactiva.
+        repite = db.scalar(
+            select(GastoCompuesto.descripcion)
+            .where(
+                GastoCompuesto.categoria_id == c.id,
+                GastoCompuesto.estado == "vigente",
+                GastoCompuesto.repetir.is_(True),
+            )
+            .limit(1)
+        )
+        if repite:
+            raise Conflicto(
+                "CATEGORIA_CON_REPETICION",
+                f"«{repite}» se repite cada periodo con esta categoría: "
+                "detén primero su repetición en Gastos compuestos.",
+            )
     for campo, valor in cambios.items():
         setattr(c, campo, valor)
     guardar_unico(db, mensaje=DUPLICADA)
@@ -109,7 +127,9 @@ def crear(
     if datos.fuente != "caja" and "gastos.crear" not in ctx.permisos:
         raise SinPermiso("gastos.crear")
     categoria = _categoria(db, ctx, datos.categoria_id)
-    if not categoria.activa:
+    # El pago de una cuota cumple una obligación que ya existe: va aunque la categoría se
+    # haya desactivado después.
+    if not categoria.activa and compuesto_id is None:
         raise Conflicto("CATEGORIA_INACTIVA", "Esa categoría de gasto está inactiva.")
     metodo = db.get(MetodoPago, datos.metodo_pago_id)
     if metodo is None or metodo.sede_id != ctx.sede_id:

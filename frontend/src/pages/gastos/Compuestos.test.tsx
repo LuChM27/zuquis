@@ -30,8 +30,8 @@ const RESPUESTAS: Record<string, unknown> = {
     total: 480000, desde: '2026-12-01', hasta: '2026-12-31', reparto: 'dias', frecuencia: 'quincenal', cada_n: null, repetir: true,
     estado: 'vigente', pagado: 0, pendiente: 480000, devengado_hoy: 0, pagos: [],
     cuotas: [
-      { id: 'q1', numero: 1, fecha: '2026-12-01', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false },
-      { id: 'q2', numero: 2, fecha: '2026-12-16', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false },
+      { id: 'q1', numero: 1, fecha: '2026-12-01', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false, se_puede_quitar: true },
+      { id: 'q2', numero: 2, fecha: '2026-12-16', monto: 240000, pagado: 0, pendiente: 240000, tiene_pagos: false, se_puede_quitar: true },
     ],
   },
 }
