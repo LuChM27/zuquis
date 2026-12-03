@@ -238,3 +238,113 @@ def test_candidatos_para_ligar(cliente, admin, arriendo_cat, metodos):
     cuota = c["cuotas"][0]["id"]
     r = cliente.get(f"{API}/gastos-compuestos/cuotas/{cuota}/ligables", headers=admin)
     assert [g["monto"] for g in r.json()] == [200_000]
+
+
+# --- Revisión del PR #71 ----------------------------------------------------------------------
+
+
+def _url(c):
+    return f"{API}/gastos-compuestos/{c['id']}"
+
+
+def test_editar_aplica_los_mismos_limites_que_crear(cliente, admin, arriendo_cat, reloj):
+    reloj("2026-12-10T10:00:00-05:00")
+    c = crear_compuesto(cliente, admin, arriendo_cat, repetir=True).json()
+    # 2016 en vez de 2026 en un gasto que se repite.
+    r = cliente.patch(_url(c), headers=admin, json={"desde": "2016-12-01"})
+    assert (r.status_code, r.json()["codigo"]) == (409, "PERIODO_INVALIDO")
+    r = cliente.patch(_url(c), headers=admin, json={"hasta": "2126-12-31"})
+    assert (r.status_code, r.json()["codigo"]) == (409, "PERIODO_INVALIDO")
+    # Prender la repetición en un gasto viejo tampoco.
+    viejo = crear_compuesto(
+        cliente, admin, arriendo_cat, desde="2016-12-01", hasta="2016-12-31"
+    ).json()
+    r = cliente.patch(_url(viejo), headers=admin, json={"repetir": True})
+    assert (r.status_code, r.json()["codigo"]) == (409, "PERIODO_INVALIDO")
+    # Cambiar solo la descripción del viejo sí se puede.
+    r = cliente.patch(_url(viejo), headers=admin, json={"descripcion": "Arriendo 2016"})
+    assert r.status_code == 200, r.text
+
+
+def test_editar_no_pisa_el_periodo_siguiente_ni_el_anterior(cliente, admin, db, arriendo_cat):
+    c = crear_compuesto(cliente, admin, arriendo_cat, repetir=True).json()
+    compuestos.repetir_vencidos(db, SEDE_PRINCIPAL, date(2026, 12, 15))
+    db.commit()  # un 409 revierte lo que no se guardó
+    enero = db.scalar(select(GastoCompuesto).where(GastoCompuesto.desde == date(2027, 1, 1)))
+    r = cliente.patch(_url(c), headers=admin, json={"hasta": "2027-01-15"})
+    assert (r.status_code, r.json()["codigo"]) == (409, "SE_CRUZA_CON_OTRO_PERIODO")
+    r = cliente.patch(
+        f"{API}/gastos-compuestos/{enero.id}", headers=admin, json={"desde": "2026-12-20"}
+    )
+    assert (r.status_code, r.json()["codigo"]) == (409, "SE_CRUZA_CON_OTRO_PERIODO")
+
+
+def test_cambiar_el_periodo_sin_pagos_recalcula_las_cuotas(cliente, admin, arriendo_cat):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    r = cliente.patch(_url(c), headers=admin, json={"hasta": "2026-12-14"})
+    assert r.status_code == 200, r.text
+    assert [(q["numero"], q["fecha"], q["monto"]) for q in r.json()["cuotas"]] == [
+        (1, "2026-12-01", 600_000),
+        (2, "2026-12-08", 600_000),
+    ]
+    assert r.json()["total"] == 1_200_000
+
+
+def test_cambiar_el_periodo_con_pagos_no_deja_cuotas_por_fuera(
+    cliente, admin, arriendo_cat, metodos
+):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    pagar(cliente, admin, c["cuotas"][0]["id"], 1000, metodos["Nequi"], "banco")
+    r = cliente.patch(_url(c), headers=admin, json={"hasta": "2026-12-14"})
+    assert (r.status_code, r.json()["codigo"]) == (409, "CUOTA_FUERA_DEL_PERIODO")
+    # Alargarlo sí: las cuotas se quedan como están.
+    r = cliente.patch(_url(c), headers=admin, json={"hasta": "2027-01-05"})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["cuotas"]) == 5
+
+
+def test_ligar_exige_la_misma_categoria(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    cats = cliente.get(f"{API}/categorias-gasto", headers=admin).json()
+    otra = next(x["id"] for x in cats if x["id"] != arriendo_cat and x["activa"])
+    suelto = cliente.post(
+        f"{API}/gastos",
+        headers=admin,
+        json={
+            "fecha": "2026-12-02",
+            "categoria_id": otra,
+            "descripcion": "Servicios",
+            "monto": 1000,
+            "metodo_pago_id": metodos["Bancolombia"],
+            "fuente": "banco",
+        },
+    ).json()
+    url = f"{API}/gastos-compuestos/cuotas/{c['cuotas'][0]['id']}/ligar"
+    r = cliente.post(url, headers=admin, json={"gasto_id": suelto["id"]})
+    assert (r.status_code, r.json()["codigo"]) == (409, "NO_LIGABLE")
+
+
+def test_categoria_inactiva_se_sigue_pagando_y_no_se_desactiva_si_se_repite(
+    cliente, admin, arriendo_cat, metodos
+):
+    url_cat = f"{API}/categorias-gasto/{arriendo_cat}"
+    rep = crear_compuesto(cliente, admin, arriendo_cat, repetir=True).json()
+    r = cliente.patch(url_cat, headers=admin, json={"activa": False})
+    assert (r.status_code, r.json()["codigo"]) == (409, "CATEGORIA_CON_REPETICION")
+    cliente.patch(_url(rep), headers=admin, json={"repetir": False})
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    assert cliente.patch(url_cat, headers=admin, json={"activa": False}).status_code == 200
+    r = pagar(cliente, admin, c["cuotas"][0]["id"], 1000, metodos["Nequi"], "banco")
+    assert r.status_code == 201, r.text
+
+
+def test_cuota_con_pago_anulado_no_se_puede_quitar(cliente, admin, arriendo_cat, metodos):
+    c = crear_compuesto(cliente, admin, arriendo_cat).json()
+    assert all(q["se_puede_quitar"] for q in c["cuotas"])
+    g = pagar(cliente, admin, c["cuotas"][0]["id"], 1000, metodos["Nequi"], "banco").json()
+    cliente.post(f"{API}/gastos/{g['id']}/anular", headers=admin, json={"motivo": "Error"})
+    q = cliente.get(_url(c), headers=admin).json()["cuotas"][0]
+    assert (q["tiene_pagos"], q["se_puede_quitar"]) == (False, False)
+    resto = [{"id": x["id"], "fecha": x["fecha"], "monto": x["monto"]} for x in c["cuotas"][1:]]
+    r = cliente.put(f"{_url(c)}/cuotas", headers=admin, json={"cuotas": resto})
+    assert r.status_code == 409 and "anularon" in r.json()["mensaje"]

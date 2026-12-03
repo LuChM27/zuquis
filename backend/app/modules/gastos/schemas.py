@@ -79,6 +79,18 @@ Frecuencia = Literal["diaria", "semanal", "quincenal", "mensual", "cada_n_dias"]
 Reparto = Literal["dias", "cuotas"]
 
 
+def problema_periodo(desde: date, hasta: date, repetir: bool) -> str | None:
+    """Límites del periodo contra errores de digitación (2126 en vez de 2026, o 2016 con
+    «repetir»); los usan crear y editar."""
+    if hasta < desde:
+        return "El periodo termina antes de empezar."
+    if (hasta - desde).days >= 366:
+        return "El periodo puede durar máximo un año."
+    if repetir and (hoy() - desde).days > 366:
+        return "Para repetirlo, el periodo debe empezar en el último año: revisa la fecha."
+    return None
+
+
 class CompuestoCrear(BaseModel):
     categoria_id: uuid.UUID
     descripcion: str = Field(min_length=3, max_length=200)
@@ -96,17 +108,10 @@ class CompuestoCrear(BaseModel):
 
     @model_validator(mode="after")
     def _validar(self) -> "CompuestoCrear":
-        if self.hasta < self.desde:
-            raise ValueError("El periodo termina antes de empezar.")
         if (self.frecuencia == "cada_n_dias") != (self.cada_n is not None):
             raise ValueError("cada_n va solo con la frecuencia cada_n_dias.")
-        # Contra errores de digitación (2126 en vez de 2026, o 2016 con «repetir»).
-        if (self.hasta - self.desde).days >= 366:
-            raise ValueError("El periodo puede durar máximo un año.")
-        if self.repetir and (hoy() - self.desde).days > 366:
-            raise ValueError(
-                "Para repetirlo, el periodo debe empezar en el último año: revisa la fecha."
-            )
+        if problema := problema_periodo(self.desde, self.hasta, self.repetir):
+            raise ValueError(problema)
         return self
 
 
@@ -153,6 +158,7 @@ class CuotaSalida(BaseModel):
     pagado: int
     pendiente: int
     tiene_pagos: bool
+    se_puede_quitar: bool = Field(description="Ningún pago la nombra, ni siquiera uno anulado")
 
 
 class CompuestoSalida(BaseModel):

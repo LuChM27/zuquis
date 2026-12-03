@@ -139,3 +139,23 @@ def test_el_reporte_incluye_el_periodo_siguiente_aunque_nadie_abra_por_pagar(
     # Pasó la fiesta de fin de año con el PC apagado: lo primero que se abre es el reporte.
     reloj("2027-01-20T10:00:00-05:00")
     assert totales(db, _periodo(date(2027, 1, 1), date(2027, 1, 31))).gastos == 1_200_000
+
+
+def test_el_reporte_no_escribe_nada(cliente, admin, db, arriendo_cat, reloj):
+    from sqlalchemy import func, select
+
+    from app.modules.auditoria.models import Auditoria
+    from app.modules.gastos.models import GastoCompuesto
+
+    reloj("2026-12-10T10:00:00-05:00")
+    crear_compuesto(cliente, admin, arriendo_cat, repetir=True)
+    reloj("2027-03-20T10:00:00-05:00")
+    contar = (
+        lambda: db.scalar(select(func.count()).select_from(GastoCompuesto)),
+        lambda: db.scalar(select(func.count()).select_from(Auditoria)),
+    )
+    antes = [f() for f in contar]
+    # Enero, febrero y marzo se cuentan aunque todavía no estén guardados.
+    p = _periodo(date(2027, 1, 1), date(2027, 3, 31))
+    assert totales(db, p).gastos == 3 * 1_200_000
+    assert [f() for f in contar] == antes
