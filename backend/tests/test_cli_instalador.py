@@ -53,6 +53,19 @@ def test_conectar_impresora_escribe_el_ini_y_el_token_sirve(cliente, db, tmp_pat
     assert r.status_code == 204
 
 
+def test_conectar_impresora_sin_correo_usa_el_primer_administrador(cliente, db, tmp_path):
+    registrar_admin(db, "primero@zuquis.local", "Primero", "clave-segura-123")
+    ruta = tmp_path / "agente.ini"
+    conectar_impresora(db, None, "POS", "PC del local", ruta, "http://127.0.0.1/api/v1")
+    db.commit()
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read(ruta, encoding="utf-8")
+    r = cliente.post(
+        f"{API}/impresion/agente/siguiente", headers={"X-Agente-Token": ini["agente"]["token"]}
+    )
+    assert r.status_code == 204
+
+
 def test_conectar_impresora_sin_ese_admin_falla(db, tmp_path):
     with pytest.raises(SystemExit, match="nadie@zuquis.local"):
         conectar_impresora(db, "nadie@zuquis.local", "POS", "PC", tmp_path / "a.ini", "http://x")

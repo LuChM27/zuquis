@@ -69,13 +69,25 @@ def crear_admin(email: str, nombre: str, clave: str | None) -> None:
 
 
 def conectar_impresora(
-    db: Session, email: str, impresora: str, nombre: str, ruta_ini: Path, url_api: str
+    db: Session, email: str | None, impresora: str, nombre: str, ruta_ini: Path, url_api: str
 ) -> None:
-    """Conecta el programa de impresión del PC: crea su token a nombre del administrador, en la
-    primera sede, y escribe agente.ini. El token no pasa por la pantalla ni por registros."""
-    usuario = db.scalar(select(Usuario).where(Usuario.email == normalizar_email(email)))
+    """Conecta el programa de impresión del PC: crea su token a nombre del administrador (sin
+    correo, el primero que se creó), en la primera sede, y escribe agente.ini. El token no pasa
+    por la pantalla ni por registros."""
+    if email:
+        consulta = select(Usuario).where(Usuario.email == normalizar_email(email))
+    else:
+        consulta = (
+            select(Usuario)
+            .join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
+            .join(Rol, Rol.id == UsuarioRol.rol_id)
+            .where(Rol.clave_base == "admin")
+            .order_by(Usuario.creado_en)
+            .limit(1)
+        )
+    usuario = db.scalar(consulta)
     if usuario is None:
-        sys.exit(f"No existe el usuario {email}.")
+        sys.exit(f"No existe el usuario {email or 'administrador'}.")
     sede = db.scalar(select(Sede).where(Sede.activa).order_by(Sede.creado_en))
     ctx = Contexto(usuario_id=usuario.id, sede_id=sede.id)
     _, token = impresion.crear_agente(db, ctx, nombre)
@@ -121,7 +133,7 @@ def main() -> None:
         "--clave-stdin", action="store_true", help="Lee la clave de una línea de la entrada"
     )
     imp = sub.add_parser("conectar-impresora", help="Conecta el programa de impresión del PC")
-    imp.add_argument("--email", required=True, help="Administrador a cuyo nombre queda")
+    imp.add_argument("--email", help="Administrador a cuyo nombre queda; por defecto, el primero")
     imp.add_argument("--impresora", required=True, help="Nombre exacto en Windows")
     imp.add_argument("--nombre", default="PC del local")
     imp.add_argument("--ini", required=True, type=Path, help="Ruta de agente.ini")
