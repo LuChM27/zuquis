@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
+from app.modules.gastos import compuestos
 from app.modules.reportes import dinero
 from app.modules.reportes.esquemas import Reporte, col, seccion
 from app.modules.reportes.periodo import Periodo
@@ -23,7 +24,12 @@ TIPOS_FLUJO = {
     "salida_manual": "Salidas manuales",
     "reverso_anulacion": "Reversos por anulación",
 }
-FUENTES = {"caja": "Caja del día", "banco": "Cuenta bancaria", "duenos": "Dueños"}
+FUENTES = {
+    "caja": "Caja del día",
+    "banco": "Cuenta bancaria",
+    "duenos": "Dueños",
+    "compuesto": "Gastos compuestos (lo que corresponde)",
+}
 
 
 def _agrupar(filas, clave, *campos) -> list[dict]:
@@ -85,6 +91,19 @@ def reporte_gastos(db: Session, p: Periodo) -> Reporte:
                 ],
                 meses,
                 sumar=("n", "monto"),
+            ),
+            seccion(
+                "Gastos compuestos",
+                [
+                    col("descripcion", "Gasto"),
+                    col("periodo", "Periodo"),
+                    col("total", "Total", "pesos"),
+                    col("devengado", "Corresponde al rango", "pesos"),
+                    col("pagado", "Pagado", "pesos"),
+                    col("pendiente", "Pendiente", "pesos"),
+                ],
+                compuestos.resumen_rango(db, p.sede_id, p.desde, p.hasta),
+                sumar=("total", "devengado", "pagado", "pendiente"),
             ),
         ],
     )

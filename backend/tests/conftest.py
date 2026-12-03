@@ -46,6 +46,7 @@ pytest_plugins = [
     "tests.fixtures_ventas",
     "tests.fixtures_encargos",
     "tests.fixtures_reportes",
+    "tests.fixtures_compuestos",
 ]
 
 SEDE_PRINCIPAL = uuid.UUID("00000000-0000-0000-0000-000000000001")

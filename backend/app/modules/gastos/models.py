@@ -69,6 +69,11 @@ class Gasto(Base, Operativo):
     caja_sesion_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("caja_sesiones.id"))
     proveedor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proveedores.id"))
     encargo_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("encargos.id"), index=True)
+    # Pago de una cuota de un gasto compuesto (#66): en utilidad cuenta el devengado, no el pago.
+    compuesto_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("gastos_compuestos.id"), index=True
+    )
+    cuota_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cuotas_gasto.id"), index=True)
     # Solo para leer el número del encargo sin una consulta por gasto.
     encargo: Mapped["Encargo | None"] = relationship(lazy="selectin", viewonly=True)
     soporte_url: Mapped[str | None] = mapped_column(String(300))
@@ -81,3 +86,64 @@ class Gasto(Base, Operativo):
 
 # Reportes por sede y fecha (fase 4, migración 0010).
 Index("ix_gastos_sede_fecha", Gasto.sede_id, Gasto.fecha)
+
+
+FRECUENCIAS = ("diaria", "semanal", "quincenal", "mensual", "cada_n_dias")
+REPARTOS = ("dias", "cuotas")
+
+
+class GastoCompuesto(Base, Operativo):
+    """Un gasto que se paga por partes (#66): el arriendo del mes pagado por semanas. Los pagos
+    son gastos normales ligados; los reportes de utilidad cuentan lo que corresponde al rango."""
+
+    __tablename__ = "gastos_compuestos"
+    __table_args__ = (
+        CheckConstraint("total > 0", name="total_positivo"),
+        CheckConstraint("hasta >= desde", name="periodo"),
+        CheckConstraint(f"reparto IN {REPARTOS}", name="reparto"),
+        CheckConstraint(f"frecuencia IN {FRECUENCIAS}", name="frecuencia"),
+        CheckConstraint(
+            "(frecuencia = 'cada_n_dias') = (cada_n IS NOT NULL) "
+            "AND (cada_n IS NULL OR cada_n BETWEEN 1 AND 365)",
+            name="cada_n",
+        ),
+        CheckConstraint("estado IN ('vigente', 'anulado')", name="estado"),
+    )
+
+    categoria_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categorias_gasto.id"), index=True)
+    descripcion: Mapped[str] = mapped_column(String(200))
+    proveedor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proveedores.id"))
+    total: Mapped[int] = mapped_column(MontoPesos())
+    desde: Mapped[date]
+    hasta: Mapped[date]
+    reparto: Mapped[str] = mapped_column(String(10), default="dias")
+    frecuencia: Mapped[str] = mapped_column(String(12))
+    cada_n: Mapped[int | None]
+    repetir: Mapped[bool] = mapped_column(default=False)
+    anterior_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("gastos_compuestos.id"), unique=True
+    )
+    estado: Mapped[str] = mapped_column(String(10), default="vigente")
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"))
+    motivo_anulacion: Mapped[str | None] = mapped_column(String(200))
+    anulado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    anulado_en: Mapped[datetime | None]
+
+    cuotas: Mapped[list["CuotaGasto"]] = relationship(
+        back_populates="compuesto", order_by="CuotaGasto.numero", cascade="all, delete-orphan"
+    )
+
+
+class CuotaGasto(Base, Operativo):
+    __tablename__ = "cuotas_gasto"
+    __table_args__ = (
+        CheckConstraint("monto > 0", name="monto_positivo"),
+        UniqueConstraint("compuesto_id", "numero"),
+    )
+
+    compuesto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gastos_compuestos.id"), index=True)
+    numero: Mapped[int]
+    fecha: Mapped[date]
+    monto: Mapped[int] = mapped_column(MontoPesos())
+
+    compuesto: Mapped[GastoCompuesto] = relationship(back_populates="cuotas")

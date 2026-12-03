@@ -14,6 +14,7 @@ from datetime import datetime, time, timedelta
 from app.core.config import obtener_config
 from app.core.db import SesionLocal
 from app.core.idempotencia import limpiar_vencidas
+from app.modules.gastos.compuestos import tarea_repetir
 from app.modules.impresion.service import purgar_contenido_viejo
 from app.modules.inventario.tareas import verificar_inventario
 from app.shared.fechas import ahora, zona
@@ -35,6 +36,7 @@ def ejecutar() -> None:
         ("verificación de inventario", verificar_inventario),
         ("limpieza de idempotencia", limpiar_vencidas),
         ("limpieza de tickets impresos", purgar_contenido_viejo),
+        ("repetición de gastos compuestos", tarea_repetir),
     ):
         try:
             with SesionLocal() as db:

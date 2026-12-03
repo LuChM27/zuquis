@@ -16,6 +16,10 @@ import { hoyIso } from '../../lib/unidades'
 import { useImagen } from '../carta/utilidades'
 import { useCaja } from '../caja/usarCaja'
 import { CategoriasGasto } from './CategoriasGasto'
+import { Compuestos } from './Compuestos'
+import { PorPagar } from './PorPagar'
+
+type Seccion = 'gastos' | 'por-pagar' | 'compuestos' | 'categorias'
 
 const TAMANO = 20
 
@@ -24,7 +28,9 @@ export function Gastos() {
   const { puede } = useSesion()
   const [params, setParams] = useSearchParams()
   const categoriasVisibles = puede('config.editar')
-  const seccion = categoriasVisibles && params.get('seccion') === 'categorias' ? 'categorias' : 'gastos'
+  const pedida = params.get('seccion')
+  const seccion: Seccion =
+    pedida === 'por-pagar' || pedida === 'compuestos' ? pedida : categoriasVisibles && pedida === 'categorias' ? 'categorias' : 'gastos'
 
   return (
     <>
@@ -40,24 +46,23 @@ export function Gastos() {
           )
         }
       />
-      {categoriasVisibles && (
-        <div className="mb-5">
-          <Pildoras
-            etiqueta="Secciones de gastos"
-            opciones={[
-              { valor: 'gastos', texto: 'Gastos' },
-              { valor: 'categorias', texto: 'Categorías' },
-            ]}
-            valor={seccion}
-            alCambiar={(v) => setParams({ seccion: v })}
-          />
-        </div>
-      )}
-      {seccion === 'gastos' ? (
-        <ListaGastos elegido={params.get('gasto') ?? undefined} alElegir={(id) => setParams(id ? { gasto: id } : {})} />
-      ) : (
-        <CategoriasGasto />
-      )}
+      <div className="mb-5">
+        <Pildoras
+          etiqueta="Secciones de gastos"
+          opciones={[
+            { valor: 'gastos', texto: 'Gastos' },
+            { valor: 'por-pagar', texto: 'Por pagar' },
+            { valor: 'compuestos', texto: 'Gastos compuestos' },
+            ...(categoriasVisibles ? [{ valor: 'categorias' as const, texto: 'Categorías' }] : []),
+          ]}
+          valor={seccion}
+          alCambiar={(v) => setParams({ seccion: v })}
+        />
+      </div>
+      {seccion === 'gastos' && <ListaGastos elegido={params.get('gasto') ?? undefined} alElegir={(id) => setParams(id ? { gasto: id } : {})} />}
+      {seccion === 'por-pagar' && <PorPagar />}
+      {seccion === 'compuestos' && <Compuestos />}
+      {seccion === 'categorias' && <CategoriasGasto />}
     </>
   )
 }
