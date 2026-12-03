@@ -1,5 +1,7 @@
 """Arranque del servicio ZuquisAPI en Windows: migraciones y luego el servidor (#50)."""
 
+import pytest
+
 from app import arranque
 
 
@@ -23,8 +25,6 @@ def test_si_la_migracion_falla_no_sirve(monkeypatch):
     servido = []
     monkeypatch.setattr(arranque, "migrar", falla)
     monkeypatch.setattr(arranque.uvicorn, "run", lambda *a, **k: servido.append(1))
-    try:
+    with pytest.raises(RuntimeError, match="migración rota"):
         arranque.main()
-    except RuntimeError:
-        pass
     assert servido == []
