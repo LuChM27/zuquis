@@ -45,3 +45,4 @@ blob-report/
 agente-impresion/build/
 agente-impresion/*.spec
 *.egg-info/
+backend/app/VERSION

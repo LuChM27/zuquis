@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, Response
 
+from app import version
 from app.core.config import obtener_config
-from app.core.deps import Contexto, requiere_alguno
-from app.modules.sistema import red
+from app.core.deps import Contexto, requiere, requiere_alguno
+from app.modules.sistema import actualizaciones, red
+from app.shared.fechas import ahora
 
 router = APIRouter(tags=["Sistema"])
 
@@ -20,4 +22,19 @@ def acceso(
     return {
         "direcciones": red.direcciones(),
         "sesion_celular": not obtener_config().cookie_secure,
+    }
+
+
+@router.get("/sistema/version")
+def version_instalada(
+    _ctx: Contexto = Depends(requiere("config.editar")),
+) -> dict[str, str | bool | None]:
+    """La versión instalada y, si GitHub Releases tiene una más nueva, el enlace a descargarla."""
+    ultima = actualizaciones.ultima_version(ahora())
+    hay_nueva = bool(ultima) and actualizaciones.es_mayor(ultima["version"], version.VERSION)
+    return {
+        "instalada": version.VERSION,
+        "ultima": ultima["version"] if ultima else None,
+        "hay_nueva": hay_nueva,
+        "enlace": ultima.get("enlace") if ultima else None,
     }

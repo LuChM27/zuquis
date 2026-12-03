@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import version
 from app.core import permisos
 from app.core.config import obtener_config
 from app.core.db import SesionLocal, obtener_db
@@ -46,7 +47,7 @@ async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
 def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     app = FastAPI(
         title="Zuqui's API",
-        version="0.1.0",
+        version=version.VERSION,
         description="Sistema contable, punto de venta e inventario de Zuqui's Repostería.",
         lifespan=ciclo_de_vida if sincronizar_al_iniciar else None,
         docs_url="/docs",
@@ -66,7 +67,7 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     @api.get("/salud", tags=["Sistema"])
     def salud(db: Session = Depends(obtener_db)) -> dict[str, str]:
         db.execute(text("SELECT 1"))
-        return {"api": "ok", "db": "ok"}
+        return {"api": "ok", "db": "ok", "version": version.VERSION}
 
     for router in (
         auth_router,

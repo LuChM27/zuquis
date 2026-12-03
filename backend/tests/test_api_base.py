@@ -18,7 +18,7 @@ RUTAS_PUBLICAS = {
 def test_salud(cliente):
     r = cliente.get("/api/v1/salud")
     assert r.status_code == 200
-    assert r.json() == {"api": "ok", "db": "ok"}
+    assert r.json() | {"version": "x"} == {"api": "ok", "db": "ok", "version": "x"}
 
 
 def test_formato_de_error_404(cliente):
