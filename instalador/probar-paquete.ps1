@@ -61,8 +61,9 @@ try {
     if ($inicio.Content -notmatch 'id="root"') { throw 'La pantalla no se sirve.' }
 
     Write-Host '== PDF'
-    Push-Location (Join-Path $Paquete 'app')
-    try { Ejecutar $python @((Join-Path $Paquete 'scripts\probar_pdf.py')) } finally { Pop-Location }
+    # Un script corrido por su ruta no tiene la carpeta actual en sys.path: se le da app\.
+    $env:PYTHONPATH = Join-Path $Paquete 'app'
+    try { Ejecutar $python @((Join-Path $Paquete 'scripts\probar_pdf.py')) } finally { Remove-Item Env:\PYTHONPATH }
 
     Write-Host "Paquete OK: versión $Version, pantalla y PDF" -ForegroundColor Green
 } finally {
