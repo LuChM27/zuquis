@@ -1,12 +1,15 @@
 """PDF a partir de HTML con WeasyPrint (comprobantes, resúmenes de cierre, reportes).
 
-WeasyPrint necesita Pango del sistema: viene en la imagen Docker y en CI. En un equipo sin esas
-librerías (Windows sin GTK) la API sigue funcionando y solo los PDF responden 503.
+WeasyPrint necesita Pango del sistema: viene en la imagen Docker y en CI, y en el instalador de
+Windows va en GTK_DIR. En un equipo sin esas librerías la API sigue funcionando y solo los PDF
+responden 503.
 """
 
 import base64
 import html
 import logging
+import os
+import sys
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -26,8 +29,23 @@ FORMATOS = {
 }
 
 
+_gtk_cargado: set[str] = set()
+
+
+def cargar_gtk(carpeta: str | None) -> None:
+    """En Windows, las DLL de GTK/Pango que trae el instalador (GTK_DIR): sin esto WeasyPrint
+    no las encuentra. Una sola vez por carpeta."""
+    if not carpeta or sys.platform != "win32" or carpeta in _gtk_cargado:
+        return
+    os.add_dll_directory(carpeta)
+    _gtk_cargado.add(carpeta)
+
+
 @cache
 def pdf_disponible() -> bool:
+    from app.core.config import obtener_config
+
+    cargar_gtk(obtener_config().gtk_dir)
     try:
         import weasyprint  # noqa: F401
     except (ImportError, OSError):
