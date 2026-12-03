@@ -1,0 +1,18 @@
+<!-- Servicio de la API (sirve también la pantalla). {{PROGRAMAS}} y {{DATOS}} los reemplaza instalar.ps1. -->
+<service>
+  <id>ZuquisAPI</id>
+  <name>Zuqui's - Sistema (API)</name>
+  <description>API y pantalla del sistema de Zuqui's. Aplica las migraciones al arrancar.</description>
+  <executable>{{PROGRAMAS}}\python\python.exe</executable>
+  <arguments>-m app.arranque</arguments>
+  <workingdirectory>{{PROGRAMAS}}\app</workingdirectory>
+  <env name="ZUQUIS_CONFIG" value="{{DATOS}}\zuquis.ini"/>
+  <env name="PYTHONUTF8" value="1"/>
+  <depend>ZuquisDB</depend>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>{{DATOS}}\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>5</keepFiles></log>
+</service>

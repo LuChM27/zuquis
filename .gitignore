@@ -46,3 +46,8 @@ agente-impresion/build/
 agente-impresion/*.spec
 *.egg-info/
 backend/app/VERSION
+
+# Instalador de Windows (#50): descargas y paquete armado
+instalador/salida/
+instalador/descargas/
+instalador/Output/

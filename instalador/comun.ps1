@@ -1,0 +1,63 @@
+﻿# Funciones comunes del instalador de Zuqui's (#50). Se cargan con: . .\comun.ps1
+# Windows PowerShell 5.1. Este archivo va en UTF-8 con BOM (si no, 5.1 lo lee como ANSI).
+
+function Elegir-Puerto {
+    <# El primer puerto libre de la lista (80 y luego 8080). Ocupados: para las pruebas. #>
+    param([int[]]$Candidatos = @(80, 8080), [int[]]$Ocupados = $null)
+    if ($null -eq $Ocupados) {
+        $Ocupados = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty LocalPort)
+    }
+    foreach ($p in $Candidatos) { if ($Ocupados -notcontains $p) { return $p } }
+    throw "Los puertos $($Candidatos -join ' y ') están ocupados por otro programa. Ciérralo y vuelve a instalar."
+}
+
+function Nueva-Clave {
+    <# Texto aleatorio URL-safe de $Bytes bytes (48 -> 64 caracteres). #>
+    param([int]$Bytes = 48)
+    $buffer = New-Object byte[] $Bytes
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($buffer) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($buffer).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function Escribir-ZuquisIni {
+    <# Sección [zuquis] en UTF-8 sin BOM (la API la lee con configparser). #>
+    param([string]$Ruta, [System.Collections.IDictionary]$Valores)
+    $lineas = @('[zuquis]') + @($Valores.Keys | ForEach-Object { "$_=$($Valores[$_])" })
+    New-Item -ItemType Directory -Force (Split-Path $Ruta) | Out-Null
+    [IO.File]::WriteAllText($Ruta, ($lineas -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding $false))
+}
+
+function Leer-ZuquisIni {
+    <# Los valores de la sección [zuquis] como hashtable (claves en mayúsculas). #>
+    param([string]$Ruta)
+    $valores = @{}
+    foreach ($linea in [IO.File]::ReadAllLines($Ruta, [Text.Encoding]::UTF8)) {
+        if ($linea -match '^\s*([A-Za-z_]+)\s*=(.*)$') { $valores[$Matches[1].ToUpper()] = $Matches[2].Trim() }
+    }
+    return $valores
+}
+
+function Esperar-Salud {
+    <# Espera a que la API responda 200 en $Url; $false si no responde en $Segundos. #>
+    param([string]$Url, [int]$Segundos = 90)
+    $limite = (Get-Date).AddSeconds($Segundos)
+    while ((Get-Date) -lt $limite) {
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 2
+            if ($r.StatusCode -eq 200) { return $true }
+        } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
+function Limpiar-Respaldos {
+    <# Deja solo los $Conservar respaldos de actualización (antes-de-*.dump) más recientes. #>
+    param([string]$Carpeta, [int]$Conservar = 5)
+    Get-ChildItem $Carpeta -Filter 'antes-de-*.dump' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -Skip $Conservar |
+        Remove-Item -Force
+}
