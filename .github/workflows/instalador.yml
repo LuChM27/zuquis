@@ -1,0 +1,132 @@
+# Arma y prueba el instalador de Windows (#50). Lo usan:
+# - release.yml al publicar una versión (con publicar: true),
+# - los PR que tocan lo que va en el instalador (solo arma y prueba),
+# - a mano desde Actions (workflow_dispatch), para probar sin publicar.
+name: Instalador
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      publicar:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión a armar (sin v), p. ej. 0.9.0"
+        default: "0.0.0"
+  pull_request:
+    paths:
+      - "instalador/**"
+      - "backend/**"
+      - "frontend/**"
+      - "agente-impresion/**"
+      - ".github/workflows/instalador.yml"
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pruebas de los scripts
+        run: |
+          .\instalador\pruebas\revisar-scripts.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          git diff --exit-code -- instalador   # los .ps1 ya deben venir con BOM
+          .\instalador\pruebas\comun.Pruebas.ps1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Pantalla
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Programa de impresión
+        working-directory: agente-impresion
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -e ".[dev]"
+          .\construir.ps1
+
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-pango
+
+      - uses: actions/cache@v4
+        with:
+          path: instalador/descargas
+          key: descargas-${{ hashFiles('instalador/versiones.json') }}
+
+      - name: Armar el paquete
+        run: |
+          .\instalador\armar.ps1 -Version $env:VERSION -Web frontend\dist `
+            -Agente agente-impresion\dist\zuquis-impresion.exe `
+            -Msys "${{ steps.msys2.outputs.msys2-location }}\mingw64"
+
+      - name: Prueba de humo del paquete (salud, pantalla y PDF)
+        run: .\instalador\probar-paquete.ps1 -Paquete instalador\salida\Zuquis -Version $env:VERSION
+
+      - name: Compilar el instalador
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Q "/DVersion=$env:VERSION" "/DPaquete=salida\Zuquis" instalador\zuquis.iss
+          if ($LASTEXITCODE) { exit 1 }
+          # Un segundo instalador, igual pero con otra versión, para probar la actualización.
+          Set-Content -NoNewline -Encoding ASCII instalador\salida\Zuquis\app\app\VERSION "$env:VERSION-prueba"
+          & $iscc /Q "/DVersion=$env:VERSION-prueba" "/DPaquete=salida\Zuquis" instalador\zuquis.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Instalar, actualizar, desinstalar y reinstalar
+        run: |
+          .\instalador\pruebas\instalacion.ps1 `
+            -Instalador "instalador\Output\ZuquisInstalador-$env:VERSION.exe" `
+            -InstaladorNuevo "instalador\Output\ZuquisInstalador-$env:VERSION-prueba.exe" `
+            -VersionNueva "$env:VERSION-prueba"
+
+      - if: failure()
+        name: Registros de la prueba
+        run: |
+          Get-ChildItem C:\ProgramData\Zuquis\logs -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "===== $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZuquisInstalador-${{ env.VERSION }}
+          path: instalador/Output/ZuquisInstalador-${{ env.VERSION }}.exe
+
+      - if: inputs.publicar
+        name: Publicar en GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:VERSION" "instalador\Output\ZuquisInstalador-$env:VERSION.exe" `
+            --title "Zuqui's $env:VERSION" --generate-notes
+          if ($LASTEXITCODE) { exit 1 }

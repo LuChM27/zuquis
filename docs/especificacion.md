@@ -486,10 +486,10 @@ El desarrollo va en siete fases, de la 0 a la 6. El inventario se construye ante
 | Entorno | Cómo corre | Base de datos | Notas |
 |---|---|---|---|
 | Desarrollo | Docker Compose en el equipo del desarrollador | PostgreSQL en contenedor | Datos de prueba con un script de semillas |
-| Local del negocio | Docker Compose en el PC del local; se abre en el navegador y queda instalado como app | PostgreSQL en contenedor con volumen persistente | Respaldo diario automático con pg_dump a una carpeta sincronizada en la nube |
+| Local del negocio | Instalador de Windows (GitHub Releases) con servicios nativos: API, tareas nocturnas e impresión; sin Docker (ver `docs/instalacion.md`) | PostgreSQL 17 nativo como servicio, solo accesible desde el PC | Respaldo antes de cada actualización; respaldo diario automático con pg_dump a una carpeta sincronizada en la nube (#51) |
 | Servidor | Mismo Compose en un VPS, con proxy inverso (Caddy o Nginx) y HTTPS | PostgreSQL en el VPS o administrado | Se migra restaurando el último respaldo; solo cambia la configuración |
 
-La integración continua (GitHub Actions) ejecuta linters (Ruff, ESLint), pruebas y el build de las imágenes en cada cambio. Las migraciones de base de datos se aplican con Alembic al iniciar el contenedor de la API.
+La integración continua (GitHub Actions) ejecuta linters (Ruff, ESLint), pruebas y el build de las imágenes en cada cambio. Al publicar una etiqueta `v*`, arma el instalador de Windows, lo prueba (instalación, actualización y desinstalación) y lo publica en GitHub Releases. Las migraciones de base de datos se aplican con Alembic al iniciar la API (contenedor o servicio de Windows).
 
 Los respaldos se prueban restaurándolos una vez al mes en un entorno aparte.
 
