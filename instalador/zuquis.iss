@@ -9,6 +9,10 @@
 #ifndef Version
   #define Version "0.0.0"
 #endif
+#ifndef Compresion
+  ; La prueba de actualización de publicar.ps1 compila sin comprimir: no se distribuye.
+  #define Compresion "lzma2/max"
+#endif
 #ifndef Paquete
   #define Paquete "salida\Zuquis"
 #endif
@@ -30,7 +34,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=Output
 OutputBaseFilename=ZuquisInstalador-{#Version}
-Compression=lzma2/max
+Compression={#Compresion}
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
@@ -150,24 +154,40 @@ begin
   Result := EsActualizacion and ((PageID = PaginaAdmin.ID) or (PageID = PaginaImpresora.ID));
 end;
 
+function Avisar(Texto: String): Boolean;
+begin
+  // SuppressibleMsgBox: con /SUPPRESSMSGBOXES no espera a nadie (queda en el log y aborta).
+  Log(Texto);
+  SuppressibleMsgBox(Texto, mbError, MB_OK, IDOK);
+  Result := False;
+end;
+
+function DatosAdminValidos(Nombre, Correo, Clave, Repetida: String): Boolean;
+begin
+  Result := True;
+  if (Trim(Nombre) = '') or (Pos('"', Nombre) > 0) then
+    Result := Avisar('Escribe el nombre del administrador (sin comillas dobles).')
+  else if (Pos('@', Correo) < 2) or (Pos('"', Correo) > 0) or (Pos(' ', Trim(Correo)) > 0) then
+    Result := Avisar('Escribe un correo válido, por ejemplo dueno@zuquis.co.')
+  else if Length(Clave) < 8 then
+    Result := Avisar('La clave debe tener al menos 8 caracteres.')
+  else if Clave <> Repetida then
+    Result := Avisar('Las dos claves no coinciden.');
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
-  if CurPageID = PaginaAdmin.ID then begin
-    if (Trim(PaginaAdmin.Values[0]) = '') or (Pos('"', PaginaAdmin.Values[0]) > 0) then begin
-      MsgBox('Escribe el nombre del administrador (sin comillas dobles).', mbError, MB_OK);
-      Result := False;
-    end else if (Pos('@', PaginaAdmin.Values[1]) < 2) or (Pos('"', PaginaAdmin.Values[1]) > 0) or (Pos(' ', Trim(PaginaAdmin.Values[1])) > 0) then begin
-      MsgBox('Escribe un correo válido, por ejemplo dueno@zuquis.co.', mbError, MB_OK);
-      Result := False;
-    end else if Length(PaginaAdmin.Values[2]) < 8 then begin
-      MsgBox('La clave debe tener al menos 8 caracteres.', mbError, MB_OK);
-      Result := False;
-    end else if PaginaAdmin.Values[2] <> PaginaAdmin.Values[3] then begin
-      MsgBox('Las dos claves no coinciden.', mbError, MB_OK);
-      Result := False;
-    end;
-  end;
+  if CurPageID <> PaginaAdmin.ID then
+    exit;
+  if WizardSilent() then begin
+    // En silencio la página llega vacía: se validan los parámetros. La clave viene en un
+    // archivo; su largo lo revisa crear-admin al leerla.
+    Result := DatosAdminValidos(Parametro('ADMINNOMBRE'), Parametro('ADMINEMAIL'), '12345678', '12345678');
+    if Result and not FileExists(Parametro('ADMINCLAVEARCHIVO')) then
+      Result := Avisar('Falta /ADMINCLAVEARCHIVO con un archivo que exista.');
+  end else
+    Result := DatosAdminValidos(PaginaAdmin.Values[0], PaginaAdmin.Values[1], PaginaAdmin.Values[2], PaginaAdmin.Values[3]);
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,

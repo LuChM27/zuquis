@@ -88,7 +88,7 @@ if ($Probar) {
     # Un segundo instalador idéntico con otra versión, para probar la actualización.
     $versionPrueba = "$Version-prueba"
     [IO.File]::WriteAllText((Join-Path $salida 'app\app\VERSION'), $versionPrueba)
-    Nativo { & $iscc /Q "/DVersion=$versionPrueba" "/DPaquete=$salida" "/O$output" (Join-Path $PSScriptRoot 'zuquis.iss') } 'Inno Setup (prueba)'
+    Nativo { & $iscc /Q "/DVersion=$versionPrueba" '/DCompresion=none' "/DPaquete=$salida" "/O$output" (Join-Path $PSScriptRoot 'zuquis.iss') } 'Inno Setup (prueba)'
     [IO.File]::WriteAllText((Join-Path $salida 'app\app\VERSION'), $Version)
     try {
         & (Join-Path $PSScriptRoot 'pruebas\instalacion.ps1') -Instalador $instalador `
