@@ -7,7 +7,7 @@ Sistema web propio de Zuqui's Repostería: punto de venta, caja con arqueo, inve
 - [Especificación](docs/especificacion.md): requerimientos (RF, RNF, RN), modelo de datos, API, interfaz.
 - [Mockups](docs/mockups/README.md): referencia visual obligatoria; el frontend los recrea tal como están.
 - [Plan general](docs/PLAN.md): fases, entregables, pruebas, decisiones abiertas.
-- [Instalación en el PC del local](docs/instalacion.md): instalador de Windows, actualización y cómo publicar una versión.
+- [Instalación en el PC del local](docs/instalacion.md): instalador de Windows, actualización y cómo publicar una versión (`instalador/publicar.ps1`).
 - Trabajo pendiente: [issues](https://github.com/LuChM27/zuquis/issues) agrupados por [milestone](https://github.com/LuChM27/zuquis/milestones) (Fase 0 a Fase 6). Antes de empezar, revisar las decisiones abiertas en #1 (contador) y #2 (huecos del modelo de datos).
 
 ## Stack

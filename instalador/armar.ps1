@@ -17,6 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $raiz = Split-Path $PSScriptRoot
+. (Join-Path $PSScriptRoot 'comun.ps1')
 $versiones = Get-Content (Join-Path $PSScriptRoot 'versiones.json') -Raw | ConvertFrom-Json
 
 function Obtener($dep) {
@@ -25,7 +26,9 @@ function Obtener($dep) {
     $archivo = Join-Path $Descargas $dep.archivo
     if (-not (Test-Path $archivo)) {
         Write-Host "Descargando $($dep.url)"
-        Invoke-WebRequest -UseBasicParsing -Uri $dep.url -OutFile $archivo
+        # curl.exe (viene con Windows 10 y 11): Invoke-WebRequest de 5.1 es lentísimo en archivos grandes.
+        & curl.exe -sSfL --retry 3 -o $archivo $dep.url
+        if ($LASTEXITCODE -ne 0) { Remove-Item $archivo -ErrorAction SilentlyContinue; throw "No se pudo descargar $($dep.url)." }
     }
     $hash = (Get-FileHash $archivo -Algorithm SHA256).Hash
     if ($hash -ne $dep.sha256.ToUpper()) {
@@ -38,11 +41,6 @@ function Obtener($dep) {
 function Expandir($zip, $destino) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $destino)
-}
-
-function Ejecutar([string]$Exe, [string[]]$Argumentos) {
-    & $Exe @Argumentos
-    if ($LASTEXITCODE -ne 0) { throw "$Exe salió con $LASTEXITCODE" }
 }
 
 if (Test-Path $Salida) { Remove-Item -Recurse -Force $Salida }

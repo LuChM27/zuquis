@@ -6,11 +6,6 @@ $SERVICIOS_WINSW = @('ZuquisAPI', 'ZuquisTareas', 'ZuquisImpresion')
 # NT AUTHORITY\NetworkService, por SID: el nombre cambia con el idioma de Windows.
 $SID_NETWORK_SERVICE = '*S-1-5-20'
 
-function Ejecutar([string]$Exe, [string[]]$Argumentos) {
-    & $Exe @Argumentos
-    if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $Exe -Leaf) salió con el código $LASTEXITCODE." }
-}
-
 function Existe-Servicio([string]$Nombre) {
     return [bool](Get-Service $Nombre -ErrorAction SilentlyContinue)
 }
@@ -95,6 +90,7 @@ function Invocar-Cli([string]$Programas, [string]$Datos, [string[]]$Argumentos, 
     $env:PYTHONUTF8 = '1'
     # Local a esta función: 5.1 manda a los programas en ASCII por defecto y la ñ se perdería.
     $OutputEncoding = New-Object Text.UTF8Encoding $false
+    $ErrorActionPreference = 'Continue'  # se juzga por el código de salida
     Push-Location (Join-Path $Programas 'app')
     try {
         if ($Entrada) { $Entrada | & $python -m app.cli @Argumentos } else { & $python -m app.cli @Argumentos }

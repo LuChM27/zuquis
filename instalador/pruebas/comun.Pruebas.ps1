@@ -58,7 +58,10 @@ try {
         ($quedan.Count -eq 5) -and ($quedan[0] -eq 'antes-de-1.0.3.dump') -and (Test-Path (Join-Path $dir 'otro.txt'))
     }
     Comprobar 'Todos los .ps1 del instalador van en UTF-8 con BOM (5.1 lee sin BOM como ANSI)' {
+        # Solo los nuestros: el paquete armado (salida\) trae .ps1 de terceros.
         $sinBom = Get-ChildItem (Join-Path $PSScriptRoot '..') -Recurse -Filter *.ps1 | Where-Object {
+            $_.FullName -notlike '*\salida\*' -and $_.FullName -notlike '*\descargas\*'
+        } | Where-Object {
             $b = [IO.File]::ReadAllBytes($_.FullName)
             -not ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
         }

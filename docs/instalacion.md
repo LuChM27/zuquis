@@ -93,20 +93,26 @@ Los respaldos diarios automáticos llegan con #51; por ahora solo hay respaldos 
 
 ## Para quien mantiene el sistema: publicar una versión
 
-1. Con todo fusionado en `main` y el CI en verde:
+El instalador se arma y se publica **desde el PC de desarrollo**, no en GitHub Actions (sus
+minutos son limitados). Requisitos, una sola vez: Node 22, Python 3.12+, `gh` con sesión,
+Inno Setup 6 (`winget install JRSoftware.InnoSetup`) y MSYS2 con Pango
+(`winget install MSYS2.MSYS2`, y en MSYS2: `pacman -S mingw-w64-x86_64-pango`).
 
-   ```bash
-   git checkout main && git pull
-   git tag v1.0.0
-   git push origin v1.0.0
+1. Con todo fusionado en `main` y el CI en verde, en una PowerShell **como administrador**:
+
+   ```powershell
+   git checkout main; git pull
+   docker compose stop db     # la prueba usa el puerto 5433
+   .\instalador\publicar.ps1 -Version 1.0.0 -Probar -Publicar
    ```
 
-2. El workflow **Publicar versión** (`.github/workflows/release.yml`) comprueba que el CI de ese
-   commit esté en verde, arma el instalador, lo prueba en Windows (paquete, PDF, instalación,
-   actualización, desinstalación y reinstalación) y lo publica en GitHub Releases.
+2. `publicar.ps1` compila la pantalla y el programa de impresión, arma el paquete, lo prueba
+   (base, migraciones, pantalla y un PDF), compila el instalador y, con `-Probar`, lo instala,
+   actualiza, desinstala y reinstala de verdad en ese PC (y al final lo desinstala y borra los
+   datos de prueba; se niega a correr si el PC ya tiene `C:\ProgramData\Zuquis`). Con
+   `-Publicar` crea la versión `v1.0.0` en GitHub Releases con el instalador.
 3. Las versiones siguen `MAYOR.MENOR.PARCHE`. La app avisa cuando la versión publicada es mayor
    que la instalada.
 
-Para probar el instalador sin publicar: Actions → **Instalador** → Run workflow, o abrir un PR
-que toque `instalador/`, `backend/`, `frontend/` o `agente-impresion/`. El instalador queda como
-artefacto de la ejecución.
+Sin `-Probar` ni `-Publicar` solo arma y prueba el paquete: el instalador queda en
+`instalador\Output\`.

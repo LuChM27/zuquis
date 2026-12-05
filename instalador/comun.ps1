@@ -1,6 +1,15 @@
 ﻿# Funciones comunes del instalador de Zuqui's (#50). Se cargan con: . .\comun.ps1
 # Windows PowerShell 5.1. Este archivo va en UTF-8 con BOM (si no, 5.1 lo lee como ANSI).
 
+function Ejecutar {
+    <# Corre un programa y juzga solo por su código de salida: pip, PyInstaller, initdb y otros
+       escriben su progreso en stderr, que 5.1 convierte en errores si la salida va redirigida. #>
+    param([string]$Exe, [string[]]$Argumentos)
+    $ErrorActionPreference = 'Continue'
+    & $Exe @Argumentos 2>&1 | ForEach-Object { "$_" } | Write-Host
+    if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $Exe -Leaf) salió con el código $LASTEXITCODE." }
+}
+
 function Elegir-Puerto {
     <# El primer puerto libre de la lista (80 y luego 8080). Ocupados: para las pruebas. #>
     param([int[]]$Candidatos = @(80, 8080), [int[]]$Ocupados = $null)

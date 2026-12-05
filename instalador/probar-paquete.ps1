@@ -18,11 +18,6 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("zuquis prueba " + [guid]::NewGuid(
 $datos = Join-Path $tmp 'datos'
 $api = $null
 
-function Ejecutar([string]$Exe, [string[]]$Argumentos) {
-    & $Exe @Argumentos
-    if ($LASTEXITCODE -ne 0) { throw "$Exe salió con $LASTEXITCODE" }
-}
-
 try {
     New-Item -ItemType Directory $tmp | Out-Null
     $clave = Nueva-Clave 24
@@ -31,7 +26,13 @@ try {
     Write-Host '== Base temporal'
     Ejecutar (Join-Path $pg 'initdb.exe') @('-D', $datos, '-U', 'zuquis', '--pwfile', $pwfile, '-E', 'UTF8', '--locale=C', '-A', 'scram-sha-256')
     Remove-Item $pwfile
-    Ejecutar (Join-Path $pg 'pg_ctl.exe') @('start', '-w', '-D', $datos, '-l', (Join-Path $tmp 'pg.log'), '-o', "-p $PuertoDb -c listen_addresses=127.0.0.1")
+    # Sin pipe ni -Wait: el servidor que queda corriendo heredaría el pipe (o 5.1 lo esperaría a él)
+    # y esto no terminaría nunca. Se espera solo a pg_ctl.
+    $arranque = Start-Process (Join-Path $pg 'pg_ctl.exe') -NoNewWindow -PassThru -ArgumentList @(
+        'start', '-w', '-D', "`"$datos`"", '-l', "`"$(Join-Path $tmp 'pg.log')`"", '-o', "`"-p $PuertoDb -c listen_addresses=127.0.0.1`"")
+    $null = $arranque.Handle  # sin esto .NET no guarda el ExitCode
+    $arranque.WaitForExit()
+    if ($arranque.ExitCode -ne 0) { throw "pg_ctl start salió con el código $($arranque.ExitCode)." }
     $env:PGPASSWORD = $clave
     Ejecutar (Join-Path $pg 'createdb.exe') @('-h', '127.0.0.1', '-p', $PuertoDb, '-U', 'zuquis', 'zuquis')
 

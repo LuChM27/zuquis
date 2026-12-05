@@ -180,6 +180,10 @@ administrador.
 
 ### GitHub Actions
 
+> **Cambio del 03/12/2026:** para no gastar minutos de Actions (~20 por corrida), el armado, la
+> prueba y la publicación del instalador corren en el PC de desarrollo con
+> `instalador/publicar.ps1`; no hay `release.yml`. El CI de cada PR queda como estaba.
+
 - **#13, `ci.yml`:** sigue igual. Se activa la protección de `main`: PR obligatorio y los
   trabajos `backend`, `frontend`, `e2e` y `agente-impresion` en verde. Lo hace el dueño del
   repositorio (o `gh api` con sus permisos); queda documentado en el README.
