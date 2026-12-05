@@ -1,14 +1,17 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import version
 from app.core import permisos
 from app.core.config import obtener_config
 from app.core.db import SesionLocal, obtener_db
+from app.core.web import montar_web
 from app.modules.archivos.router import router as archivos_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.auth.router import router as auth_router
@@ -44,7 +47,7 @@ async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
 def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     app = FastAPI(
         title="Zuqui's API",
-        version="0.1.0",
+        version=version.VERSION,
         description="Sistema contable, punto de venta e inventario de Zuqui's Repostería.",
         lifespan=ciclo_de_vida if sincronizar_al_iniciar else None,
         docs_url="/docs",
@@ -64,7 +67,7 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     @api.get("/salud", tags=["Sistema"])
     def salud(db: Session = Depends(obtener_db)) -> dict[str, str]:
         db.execute(text("SELECT 1"))
-        return {"api": "ok", "db": "ok"}
+        return {"api": "ok", "db": "ok", "version": version.VERSION}
 
     for router in (
         auth_router,
@@ -89,6 +92,8 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
     ):
         api.include_router(router)
     app.include_router(api)
+    if web_dir := obtener_config().web_dir:
+        montar_web(app, Path(web_dir))
     return app
 
 

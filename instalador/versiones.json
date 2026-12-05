@@ -1,0 +1,20 @@
+{
+  "python": {
+    "version": "3.13.17",
+    "archivo": "python-3.13.17.nupkg",
+    "url": "https://www.nuget.org/api/v2/package/python/3.13.17",
+    "sha256": "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5"
+  },
+  "postgresql": {
+    "version": "17.12",
+    "archivo": "postgresql-17.12-1-windows-x64-binaries.zip",
+    "url": "https://get.enterprisedb.com/postgresql/postgresql-17.12-1-windows-x64-binaries.zip",
+    "sha256": "a2cd8a774389347b70be7748ac4a37ef43cb6ee539c5fc3e85ae264b15e4a04c"
+  },
+  "winsw": {
+    "version": "2.12.0",
+    "archivo": "WinSW-x64.exe",
+    "url": "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe",
+    "sha256": "05b82d46ad331cc16bdc00de5c6332c1ef818df8ceefcd49c726553209b3a0da"
+  }
+}
