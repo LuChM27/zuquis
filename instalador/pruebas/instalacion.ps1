@@ -16,7 +16,7 @@ $datos = Join-Path $env:ProgramData 'Zuquis'
 $correo = 'prueba@zuquis.local'
 # Comillas, espacio, $ y ñ: tiene que llegar igual al sistema.
 $clave = 'a "b" $c ' + [char]0x00F1 + '1'
-$servicios = 'ZuquisDB', 'ZuquisAPI', 'ZuquisTareas', 'ZuquisImpresion'
+$servicios = 'ZuquisDB', 'ZuquisAPI', 'ZuquisTareas', 'ZuquisImpresion'  # ZuquisTunel aparte: depende de /TUNEL
 
 function Paso([string]$Texto) { Write-Host "`n== $Texto" -ForegroundColor Cyan }
 function Afirmar([bool]$Condicion, [string]$Mensaje) { if (-not $Condicion) { throw "FALLA: $Mensaje" } }
@@ -44,6 +44,28 @@ function Entrar {
 
 function Categorias($Cabeceras) { return @(Invoke-RestMethod (Url '/categorias-gasto') -Headers $Cabeceras | ForEach-Object { $_ }) }
 
+function Tunel-Responde([hashtable]$Cabeceras) {
+    # El túnel rápido tarda en tener dirección y en que su nombre resuelva: se espera hasta 3 min.
+    $limite = (Get-Date).AddMinutes(3)
+    $tunel = $null
+    while ((Get-Date) -lt $limite) {
+        $tunel = (Invoke-RestMethod (Url '/sistema/acceso') -Headers $Cabeceras).tunel
+        if ($tunel) {
+            try { if ((Invoke-WebRequest -UseBasicParsing "$tunel/api/v1/salud" -TimeoutSec 10).StatusCode -eq 200) { return $tunel } } catch { }
+        }
+        Start-Sleep -Seconds 3
+    }
+    Write-Host "--- ZuquisTunel: $((Get-Service ZuquisTunel).Status), dirección: $tunel"
+    Get-Content (Join-Path $datos 'logs\ZuquisTunel.err.log') -Tail 20 -ErrorAction SilentlyContinue | Write-Host
+    return $null
+}
+
+function Celulares-Internet([string]$Activar) {
+    $script = Join-Path $programas 'scripts\celulares-internet.ps1'
+    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"", '-Activar', $Activar, '-SinPausa' -Wait -PassThru -NoNewWindow
+    Afirmar ($p.ExitCode -eq 0) "«Celulares por internet» $Activar debe terminar bien"
+}
+
 function Servicios-Corriendo([string]$Cuando) {
     # Un servicio puede tardar en pasar a Running; si no llega, se muestra por qué.
     foreach ($s in $servicios) {
@@ -65,7 +87,7 @@ function Servicios-Corriendo([string]$Cuando) {
 Paso 'Instalación nueva (ruta con espacios, clave con comillas y ñ, impresora)'
 $archivoClave = Join-Path $env:TEMP 'zuquis-clave.txt'
 [IO.File]::WriteAllText($archivoClave, $clave, (New-Object Text.UTF8Encoding $false))
-Correr-Instalador $Instalador @('/ADMINNOMBRE="Dueña de prueba"', "/ADMINEMAIL=$correo", "/ADMINCLAVEARCHIVO=`"$archivoClave`"", "/IMPRESORA=`"$Impresora`"")
+Correr-Instalador $Instalador @('/ADMINNOMBRE="Dueña de prueba"', "/ADMINEMAIL=$correo", "/ADMINCLAVEARCHIVO=`"$archivoClave`"", "/IMPRESORA=`"$Impresora`"", '/TUNEL=si')
 Afirmar (-not (Test-Path $archivoClave)) 'el archivo de la clave debe borrarse'
 Servicios-Corriendo 'después de instalar'
 Afirmar (Esperar-Salud (Url '/salud') 60) 'la API debe responder'
@@ -77,6 +99,10 @@ Afirmar ($inicio.Content -match 'id="root"') 'la pantalla debe servirse'
 $nombre = 'Prueba del instalador'
 $cuerpo = [Text.Encoding]::UTF8.GetBytes((@{ nombre = $nombre } | ConvertTo-Json))
 Invoke-RestMethod -Method Post (Url '/categorias-gasto') -Headers $cab -Body $cuerpo -ContentType 'application/json; charset=utf-8' | Out-Null
+Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Automatic') 'con /TUNEL=si el túnel arranca solo'
+$tunel = Tunel-Responde $cab
+Afirmar ([bool]$tunel) 'el sistema debe responder por el túnel HTTPS desde internet'
+Write-Host "Túnel: $tunel"
 $hashIni = (Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash
 
 Paso "Actualización a $VersionNueva"
@@ -87,12 +113,14 @@ $respaldos = @(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.
 Afirmar ($respaldos.Count -eq 1 -and $respaldos[0].Length -gt 0) 'debe haber un respaldo de la actualización'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar'
 Servicios-Corriendo 'después de actualizar'
+Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Automatic') 'actualizar conserva el túnel activo'
+Afirmar ([bool](Tunel-Responde (Entrar))) 'el túnel debe responder después de actualizar'
 
 Paso 'Desinstalación'
 $p = Start-Process (Join-Path $programas 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
 Afirmar ($p.ExitCode -eq 0) 'el desinstalador debe terminar bien'
 Start-Sleep -Seconds 5  # el desinstalador termina de borrar en un proceso aparte
-foreach ($s in $servicios) { Afirmar (-not (Get-Service $s -ErrorAction SilentlyContinue)) "el servicio $s debe quitarse" }
+foreach ($s in $servicios + 'ZuquisTunel') { Afirmar (-not (Get-Service $s -ErrorAction SilentlyContinue)) "el servicio $s debe quitarse" }
 Afirmar (Test-Path (Join-Path $datos 'datos\PG_VERSION')) 'los datos deben quedar'
 Afirmar (-not (Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue)) 'la regla del firewall debe quitarse'
 
@@ -102,5 +130,14 @@ Servicios-Corriendo 'después de reinstalar'
 Afirmar ((Categorias (Entrar)).nombre -contains $nombre) 'los datos deben seguir después de reinstalar'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar al reinstalar'
 Afirmar (@(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.dump').Count -eq 2) 'la reinstalación también respalda'
+
+Paso 'Celulares por internet: desactivar y volver a activar'
+Celulares-Internet 'no'
+Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Manual' -and (Get-Service ZuquisTunel).Status -eq 'Stopped') 'desactivado: Manual y detenido'
+Afirmar ((Leer-ZuquisIni (Join-Path $datos 'zuquis.ini')).TUNEL -eq 'no') 'zuquis.ini debe decir TUNEL=no'
+Afirmar (-not (Invoke-RestMethod (Url '/sistema/acceso') -Headers (Entrar)).tunel) 'sin túnel, el QR no debe ofrecer dirección'
+Celulares-Internet 'si'
+Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Automatic') 'activado: Automatic'
+Afirmar ([bool](Tunel-Responde (Entrar))) 'el túnel debe responder al volver a activarlo'
 
 Write-Host "`nInstalación OK: nueva, actualización, desinstalación y reinstalación" -ForegroundColor Green

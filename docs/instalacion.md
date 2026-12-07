@@ -24,12 +24,37 @@ falta Docker, ni Python, ni Node: el instalador trae todo. Diseño: #50 y
    - **Administrador:** nombre, correo y clave (mínimo 8 caracteres). Con ellos se entra la
      primera vez; los demás usuarios se crean después en Configuración.
    - **Impresora POS:** elige la impresora de la lista, o **Configurar después**.
+   - **Celulares:** **Celulares por internet (HTTPS)** viene marcada. Deja que los celulares
+     entren desde cualquier red, compartan el PDF y se instalen como app (ver `docs/celulares.md`).
+     La pantalla de ingreso queda accesible desde internet, protegida con usuario y contraseña.
 4. Al terminar se abre el navegador con el sistema. También quedan los accesos directos
-   **Zuqui's** (escritorio y menú Inicio) y **Zuqui's - Conectar impresora** (menú Inicio).
+   **Zuqui's** (escritorio y menú Inicio), **Zuqui's - Conectar impresora** y
+   **Zuqui's - Celulares por internet** (menú Inicio).
 
 El sistema queda en `http://localhost` (o `http://localhost:8080` si otro programa ya usaba el
 puerto 80) y arranca solo cada vez que se prende el PC. Para entrar desde un celular de la misma
 red, usa el botón del código QR en la barra lateral.
+
+### Celulares por internet después
+
+Menú Inicio → **Zuqui's - Celulares por internet**: lo activa o desactiva y muestra la dirección.
+Una instalación anterior a esta opción queda con el túnel desactivado al actualizar, hasta que se
+active aquí.
+
+### Pasar a un dominio propio
+
+El túnel gratuito cambia de dirección en cada reinicio. Con un dominio en Cloudflare queda fija:
+
+1. En Cloudflare (Zero Trust → Networks → Tunnels) crea un túnel, agrega un nombre público
+   (por ejemplo `local.tudominio.com`) que apunte a `http://127.0.0.1:<PUERTO>` (el `PUERTO` de
+   `zuquis.ini`) y copia su token.
+2. En `C:\ProgramData\Zuquis\zuquis.ini` agrega `TUNEL_TOKEN=<token>` y
+   `TUNEL_URL=https://local.tudominio.com`, y deja `TUNEL=si`.
+3. Reinicia el servicio **ZuquisTunel** (`services.msc`).
+
+Ahí también se puede proteger con Cloudflare Access. cloudflared también permite proteger el túnel
+gratuito con un código por correo (`--allowed-mail`), pero no se usa: cada reinicio pediría
+ingresar de nuevo en cada celular.
 
 ### Conectar la impresora después
 
@@ -78,7 +103,7 @@ administrador). Para borrarlos de verdad, elimina esa carpeta a mano.
 
 | Qué | Dónde |
 |---|---|
-| Programas (se reemplazan en cada versión) | `C:\Program Files\Zuquis` |
+| Programas (se reemplazan en cada versión) | `C:\Program Files\Zuquis` (`tunel\` trae cloudflared) |
 | Configuración (`zuquis.ini`, `agente.ini`) | `C:\ProgramData\Zuquis` |
 | Base de datos | `C:\ProgramData\Zuquis\datos` (PostgreSQL 17, puerto 5433, solo este PC) |
 | Adjuntos | `C:\ProgramData\Zuquis\archivos` |
@@ -86,8 +111,8 @@ administrador). Para borrarlos de verdad, elimina esa carpeta a mano.
 | Registros | `C:\ProgramData\Zuquis\logs` (instalación, actualización y cada servicio) |
 
 Servicios de Windows (`services.msc`): **ZuquisDB** (base de datos), **ZuquisAPI** (sistema),
-**ZuquisTareas** (tareas nocturnas) y **ZuquisImpresion** (impresora POS). Todos arrancan solos
-y se reinician si se caen.
+**ZuquisTareas** (tareas nocturnas), **ZuquisImpresion** (impresora POS) y **ZuquisTunel**
+(celulares por internet, solo si está activo). Todos arrancan solos y se reinician si se caen.
 
 Los respaldos diarios automáticos llegan con #51; por ahora solo hay respaldos al actualizar.
 
