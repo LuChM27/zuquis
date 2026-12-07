@@ -65,7 +65,7 @@ describe('menú lateral en grupos', () => {
   it('un segundo clic cierra el grupo', async () => {
     montar(CAJERO, <NavegacionPrincipal />, '/caja')
     await userEvent.click(screen.getByRole('button', { name: 'Dinero' }))
-    expect(screen.getByRole('button', { name: 'Dinero' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Dinero, aquí estás' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('link', { name: 'Caja' })).not.toBeInTheDocument()
   })
 
@@ -73,6 +73,34 @@ describe('menú lateral en grupos', () => {
     montar(['config.editar', 'usuarios.gestionar'], <NavegacionPrincipal />, '/configuracion?grupo=equipos&seccion=impresora')
     expect(screen.getByRole('link', { name: 'Equipos' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Personas y permisos' })).not.toHaveAttribute('aria-current')
+  })
+})
+
+describe('detalles del menú', () => {
+  it('un grupo cerrado avisa que la pantalla actual está dentro', async () => {
+    montar(CAJERO, <NavegacionPrincipal />, '/caja')
+    await userEvent.click(screen.getByRole('button', { name: 'Dinero' }))
+    expect(screen.getByRole('button', { name: 'Dinero, aquí estás' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Atender' })).toBeInTheDocument()
+  })
+
+  it('aria-controls apunta a una lista que existe aunque el grupo esté cerrado', () => {
+    montar(CAJERO, <NavegacionPrincipal />, '/caja')
+    const id = screen.getByRole('button', { name: 'Atender' }).getAttribute('aria-controls')!
+    const lista = document.getElementById(id)
+    expect(lista).not.toBeNull()
+    expect(lista).not.toBeVisible()
+  })
+
+  it('dos menús montados a la vez no repiten ids', () => {
+    montar(CAJERO, <><NavegacionPrincipal /><NavegacionPrincipal /></>, '/caja')
+    const ids = screen.getAllByRole('button', { name: 'Atender', hidden: true }).map((b) => b.getAttribute('aria-controls'))
+    expect(new Set(ids).size).toBe(2)
+  })
+
+  it('una entrada suelta usa el ícono de su pantalla', () => {
+    montar(['pedidos.preparar'], <NavegacionPrincipal />, '/cocina')
+    expect(screen.getByRole('link', { name: 'Cocina' }).querySelector('svg')).toHaveClass('lucide-chef-hat')
   })
 })
 

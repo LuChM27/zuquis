@@ -102,6 +102,8 @@ export interface EnlaceMenu {
   /** Ruta, con query si lleva a una parte de la pantalla: '/configuracion?grupo=personas'. */
   a: string
   permisos: string[]
+  /** Ícono de la pantalla, para cuando el enlace se muestra suelto. */
+  icono?: LucideIcon
 }
 
 export interface GrupoMenu {
@@ -115,7 +117,7 @@ function enlaces(...rutas: string[]): EnlaceMenu[] {
   return rutas.map((ruta) => {
     const s = SECCIONES.find((x) => x.ruta === ruta)
     if (!s) throw new Error(`Sección sin ruta: ${ruta}`)
-    return { nombre: s.nombre, a: s.ruta, permisos: s.permisos }
+    return { nombre: s.nombre, a: s.ruta, permisos: s.permisos, icono: s.icono }
   })
 }
 

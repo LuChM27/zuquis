@@ -1,5 +1,5 @@
 import { ChevronRight, Contrast, LogOut, UsersRound } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useSesion, useYo } from '../auth/contexto'
 import { unir } from '../lib/clases'
@@ -20,6 +20,7 @@ const claseEnlace = (activo: boolean, sub = false) =>
 /** Menú en grupos por tarea: los grupos se abren con clic y el de la pantalla actual empieza abierto. */
 export function NavegacionPrincipal({ alElegir }: { alElegir?: () => void }) {
   const yo = useYo()
+  const prefijo = useId()
   const { pathname, search } = useLocation()
   const grupos = menuVisible(yo.permisos)
   const activo = (a: string) => enlaceActivo(a, pathname, search)
@@ -44,44 +45,52 @@ export function NavegacionPrincipal({ alElegir }: { alElegir?: () => void }) {
         {grupos.map(({ id, nombre, icono: Icono, enlaces }) => {
           if (enlaces.length === 1) {
             const e = enlaces[0]
+            const IconoEnlace = e.icono ?? Icono
             return (
               <li key={id}>
                 <Link to={e.a} onClick={alElegir} aria-current={activo(e.a) ? 'page' : undefined} className={claseEnlace(activo(e.a))}>
-                  <Icono aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+                  <IconoEnlace aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
                   {e.nombre}
                 </Link>
               </li>
             )
           }
           const abierto = abiertos.has(id)
+          const lista = `${prefijo}-${id}`
+          // Cerrado pero con la pantalla actual adentro: se marca para no perder dónde se está.
+          const marcado = !abierto && id === actual
           return (
             <li key={id}>
               <button
                 type="button"
                 aria-expanded={abierto}
-                aria-controls={`menu-${id}`}
+                aria-controls={lista}
                 onClick={() => alternar(id)}
-                className="flex h-[42px] w-full items-center gap-3 rounded-control border border-transparent px-3.5 text-left text-base transition-colors hover:bg-crema/50"
+                className={unir(
+                  'flex h-[42px] w-full items-center gap-3 rounded-control border px-3.5 text-left text-base transition-colors',
+                  marcado ? 'border-dorado-borde bg-crema font-medium' : 'border-transparent hover:bg-crema/50',
+                )}
               >
                 <Icono aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
-                <span className="flex-1">{nombre}</span>
+                <span className="flex-1">
+                  {nombre}
+                  {marcado && <span className="sr-only">, aquí estás</span>}
+                </span>
                 <ChevronRight
                   aria-hidden
                   className={unir('size-4 shrink-0 text-cafe-medio transition-transform motion-reduce:transition-none', abierto && 'rotate-90')}
                   strokeWidth={1.8}
                 />
               </button>
-              {abierto && (
-                <ul id={`menu-${id}`} className="mt-1 flex flex-col gap-1">
-                  {enlaces.map((e) => (
-                    <li key={e.a}>
-                      <Link to={e.a} onClick={alElegir} aria-current={activo(e.a) ? 'page' : undefined} className={claseEnlace(activo(e.a), true)}>
-                        {e.nombre}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul id={lista} hidden={!abierto} className="mt-1 flex flex-col gap-1">
+                {enlaces.map((e) => (
+                  <li key={e.a}>
+                    <Link to={e.a} onClick={alElegir} aria-current={activo(e.a) ? 'page' : undefined} className={claseEnlace(activo(e.a), true)}>
+                      {e.nombre}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </li>
           )
         })}
