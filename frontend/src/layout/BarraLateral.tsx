@@ -13,7 +13,7 @@ import { enlaceActivo, menuVisible } from './navegacion'
 const claseEnlace = (activo: boolean, sub = false) =>
   unir(
     'flex items-center gap-3 rounded-control border text-base transition-colors',
-    sub ? 'h-[38px] pr-3 pl-9 text-[15px]' : 'h-[42px] px-3.5',
+    sub ? 'h-[38px] pr-2 pl-9 text-sm whitespace-nowrap' : 'h-[42px] px-3.5',
     activo ? 'border-dorado-borde bg-crema font-medium' : 'border-transparent hover:bg-crema/50',
   )
 
@@ -67,7 +67,7 @@ export function NavegacionPrincipal({ alElegir }: { alElegir?: () => void }) {
                 aria-controls={lista}
                 onClick={() => alternar(id)}
                 className={unir(
-                  'flex h-[42px] w-full items-center gap-3 rounded-control border px-3.5 text-left text-base transition-colors',
+                  'flex h-[42px] w-full items-center gap-3 rounded-control border pr-1.5 pl-3.5 text-left text-base whitespace-nowrap transition-colors',
                   marcado ? 'border-dorado-borde bg-crema font-medium' : 'border-transparent hover:bg-crema/50',
                 )}
               >
@@ -78,7 +78,7 @@ export function NavegacionPrincipal({ alElegir }: { alElegir?: () => void }) {
                 </span>
                 <ChevronRight
                   aria-hidden
-                  className={unir('size-4 shrink-0 text-cafe-medio transition-transform motion-reduce:transition-none', abierto && 'rotate-90')}
+                  className={unir('-ml-1 size-4 shrink-0 text-cafe-medio transition-transform motion-reduce:transition-none', abierto && 'rotate-90')}
                   strokeWidth={1.8}
                 />
               </button>
