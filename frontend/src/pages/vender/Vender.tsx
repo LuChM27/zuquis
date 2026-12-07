@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Contrast } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
@@ -7,8 +7,6 @@ import { Tarjeta, TituloTarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
 import { api, ErrorApi } from '../../lib/api'
 import { agregar, calcular, carritoVacio, cuerpoVenta, editarLinea, pagosPara, quitarLinea, type Carrito } from '../../lib/carrito'
-import { unir } from '../../lib/clases'
-import { aplicarContraste, contrasteAlto } from '../../lib/contraste'
 import { pesos } from '../../lib/formato'
 import { useEscritorio } from '../../lib/escritorio'
 import { useClaveIdempotencia } from '../../lib/idempotencia'
@@ -88,7 +86,6 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
   const [editandoPropina, setEditandoPropina] = useState(false)
   const [pidiendoAutorizacion, setPidiendoAutorizacion] = useState(false)
   const [registrada, setRegistrada] = useState<Venta | null>(null)
-  const [alto, setAlto] = useState(contrasteAlto)
   const clave = useClaveIdempotencia()
 
   const listaMetodos = useMemo(() => (metodos.data ?? []).filter((m) => m.activo).sort((a, b) => a.orden - b.orden), [metodos.data])
@@ -211,25 +208,6 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
     />
   )
 
-  const botonContraste = (
-    <button
-      type="button"
-      aria-pressed={alto}
-      onClick={() => {
-        aplicarContraste(!alto)
-        setAlto(!alto)
-      }}
-      title="Alto contraste"
-      aria-label="Alto contraste"
-      className={unir(
-        'grid size-[54px] shrink-0 place-items-center rounded-control border bg-blanco',
-        alto ? 'border-fucsia text-fucsia' : 'border-dorado-claro text-cafe-medio hover:border-dorado-borde',
-      )}
-    >
-      <Contrast aria-hidden className="size-5" strokeWidth={1.8} />
-    </button>
-  )
-
   return (
     <div className="lg:flex lg:min-h-dvh">
       <div className="min-w-0 flex-1 px-4 pt-5 pb-32 lg:px-[37px] lg:pt-10 lg:pb-10">
@@ -255,7 +233,6 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
             alElegirCategoria={setCategoria}
             enCarrito={enCarrito}
             alAgregar={(p) => setCarrito((c) => agregar(c, { id: p.id, nombre: p.nombre, precio: p.precio }))}
-            acciones={botonContraste}
           />
         )}
       </div>
