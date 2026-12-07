@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
@@ -76,6 +76,7 @@ function montar(ruta = '/configuracion', permisos: string[] | null = null) {
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -162,5 +163,17 @@ describe('Configuración', () => {
     montar('/configuracion?grupo=equipos', ['usuarios.gestionar'])
     expect(await screen.findByRole('heading', { level: 1, name: 'Personas y permisos' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Impresora' })).not.toBeInTheDocument()
+  })
+
+  it('quien abre la caja entra a Equipos solo para conectar celulares', async () => {
+    montar('/configuracion?grupo=equipos', ['caja.abrir'])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Equipos' })).toBeInTheDocument()
+    expect(screen.getByText('Abrir en el celular')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Impresora' })).not.toBeInTheDocument()
+  })
+
+  it('sin grupo en la URL, completa el grupo para que el menú lo marque', async () => {
+    const router = montar('/configuracion?seccion=celulares')
+    await waitFor(() => expect(router.state.location.search).toBe('?grupo=equipos&seccion=celulares'))
   })
 })

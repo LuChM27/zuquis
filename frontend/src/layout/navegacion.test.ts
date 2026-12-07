@@ -32,8 +32,8 @@ const ADMINISTRADOR = [
 ]
 
 describe('secciones visibles por permisos', () => {
-  it('el cajero ve sus secciones en el orden del menú', () => {
-    expect(nombres(CAJERO)).toEqual(['Vender', 'Pedidos', 'Encargos', 'Domicilios', 'Clientes', 'Caja', 'Ventas', 'Gastos', 'Por pagar', 'Reportes'])
+  it('el cajero ve sus secciones en el orden del menú (Configuración solo para conectar celulares)', () => {
+    expect(nombres(CAJERO)).toEqual(['Vender', 'Pedidos', 'Encargos', 'Domicilios', 'Clientes', 'Caja', 'Ventas', 'Gastos', 'Por pagar', 'Reportes', 'Configuración'])
   })
   it('sin permisos no ve nada', () => {
     expect(nombres([])).toEqual([])
@@ -47,6 +47,7 @@ describe('menú en grupos', () => {
       ['Atender', ['Pedidos', 'Encargos', 'Domicilios', 'Clientes']],
       ['Dinero', ['Caja', 'Ventas', 'Gastos', 'Por pagar']],
       ['Reportes', ['Reportes']],
+      ['Configuración', ['Equipos']],
     ])
   })
   it('el cocinero solo ve Cocina', () => {

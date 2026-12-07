@@ -87,7 +87,8 @@ export const SECCIONES: Seccion[] = [
     ruta: '/configuracion',
     nombre: 'Configuración',
     icono: SlidersHorizontal,
-    permisos: ['config.editar', 'usuarios.gestionar'],
+    // caja.abrir: quien abre la caja conecta celulares (Equipos › Celulares), como antes desde la tarjeta de usuario.
+    permisos: ['config.editar', 'usuarios.gestionar', 'caja.abrir'],
     fase: 0,
   },
 ]
@@ -133,7 +134,7 @@ export const MENU: GrupoMenu[] = [
     enlaces: [
       { nombre: 'Personas y permisos', a: '/configuracion?grupo=personas', permisos: ['usuarios.gestionar'] },
       { nombre: 'Negocio y sedes', a: '/configuracion?grupo=negocio', permisos: ['config.editar'] },
-      { nombre: 'Equipos', a: '/configuracion?grupo=equipos', permisos: ['config.editar'] },
+      { nombre: 'Equipos', a: '/configuracion?grupo=equipos', permisos: ['config.editar', 'caja.abrir'] },
     ],
   },
 ]
