@@ -1,64 +1,107 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
-import { useSesion } from '../../auth/contexto'
-import { FiltroLista } from '../../components/Buscador'
-import { Dialogo } from '../../components/Dialogo'
-import { coincide } from '../../lib/buscar'
-import { Aviso, ListaDetalle, PanelDetalle, Pildoras } from '../../components/formulario'
-import { Boton, EncabezadoPagina, Tarjeta } from '../../components/ui'
-import { api } from '../../lib/api'
-import type { ResumenInventario, StockItem } from '../../lib/tipos'
-import { hoyIso } from '../../lib/unidades'
-import { resumenItem, useEsCelular } from './comun'
-import { Detalle } from './Detalle'
-import { FormAjuste, FormMerma } from './Formularios'
-import { Indicadores } from './Indicadores'
-import { ListaStock } from './ListaStock'
-import { Kardex, Movimientos } from './Movimientos'
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { useSesion } from "../../auth/contexto";
+import { FiltroLista } from "../../components/Buscador";
+import { Dialogo } from "../../components/Dialogo";
+import { coincide } from "../../lib/buscar";
+import {
+  Aviso,
+  ListaDetalle,
+  PanelDetalle,
+  Pildoras,
+} from "../../components/formulario";
+import { Boton, EncabezadoPagina, Tarjeta } from "../../components/ui";
+import { api } from "../../lib/api";
+import type { ResumenInventario, StockItem } from "../../lib/tipos";
+import { hoyIso } from "../../lib/unidades";
+import { resumenItem, useEsCelular } from "./comun";
+import { Detalle } from "./Detalle";
+import { FichasInsumos } from "./FichasInsumos";
+import { FormAjuste, FormMerma } from "./Formularios";
+import { Indicadores } from "./Indicadores";
+import { ListaStock } from "./ListaStock";
+import { Kardex, Movimientos } from "./Movimientos";
+import { Produccion } from "./Produccion";
 
-type Pestana = 'insumos' | 'productos' | 'movimientos'
-type Accion = { tipo: 'merma'; item?: StockItem } | { tipo: 'ajuste' | 'kardex'; item: StockItem } | null
+type Pestana =
+  "insumos" | "productos" | "movimientos" | "produccion" | "fichas";
 
-/** Mockup "Inventario por lotes" (docs/mockups/inventario.png). */
+const PESTANAS: { valor: Pestana; permiso: string }[] = [
+  { valor: "insumos", permiso: "inventario.ver" },
+  { valor: "productos", permiso: "inventario.ver" },
+  { valor: "movimientos", permiso: "inventario.ver" },
+  { valor: "produccion", permiso: "produccion.crear" },
+  { valor: "fichas", permiso: "insumos.gestionar" },
+];
+type Accion =
+  | { tipo: "merma"; item?: StockItem }
+  | { tipo: "ajuste" | "kardex"; item: StockItem }
+  | null;
+
+/**
+ * Mockup "Inventario por lotes" (docs/mockups/inventario.png). Desde el 05/12/2026 también
+ * reúne la producción y las fichas de insumos (antes en Compras y en Carta).
+ */
 export function Inventario() {
-  const { puede } = useSesion()
-  const navegar = useNavigate()
-  const celular = useEsCelular()
-  const [params, setParams] = useSearchParams()
-  const pestana = (['insumos', 'productos', 'movimientos'] as const).find((p) => p === params.get('pestana')) ?? 'insumos'
-  const [elegido, setElegido] = useState<string>()
-  const [hojaAbierta, setHojaAbierta] = useState(false)
-  const [accion, setAccion] = useState<Accion>(null)
-  const [busqueda, setBusqueda] = useState('')
-  const hoy = hoyIso()
+  const { puede } = useSesion();
+  const navegar = useNavigate();
+  const celular = useEsCelular();
+  const [params, setParams] = useSearchParams();
+  const permitidas = PESTANAS.filter((p) => puede(p.permiso)).map(
+    (p) => p.valor,
+  );
+  const pestana =
+    permitidas.find((p) => p === params.get("pestana")) ??
+    permitidas[0] ??
+    "insumos";
+  const veStock = puede("inventario.ver");
+  const [elegido, setElegido] = useState<string>();
+  const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [accion, setAccion] = useState<Accion>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const hoy = hoyIso();
 
-  const stock = useQuery({ queryKey: ['inventario', 'stock'], queryFn: () => api<StockItem[]>('/inventario/stock') })
+  const stock = useQuery({
+    queryKey: ["inventario", "stock"],
+    queryFn: () => api<StockItem[]>("/inventario/stock"),
+    enabled: veStock,
+  });
   const resumen = useQuery({
-    queryKey: ['inventario', 'resumen'],
-    queryFn: () => api<ResumenInventario>('/inventario/resumen'),
-  })
-  const todos = stock.data ?? []
-  const insumos = todos.filter((s) => s.tipo_item === 'insumo')
-  const productos = todos.filter((s) => s.tipo_item === 'producto')
-  const lista = (pestana === 'productos' ? productos : insumos).filter((s) => coincide(s.nombre, busqueda))
+    queryKey: ["inventario", "resumen"],
+    queryFn: () => api<ResumenInventario>("/inventario/resumen"),
+    enabled: veStock,
+  });
+  const todos = stock.data ?? [];
+  const insumos = todos.filter((s) => s.tipo_item === "insumo");
+  const productos = todos.filter((s) => s.tipo_item === "producto");
+  const lista = (pestana === "productos" ? productos : insumos).filter((s) =>
+    coincide(s.nombre, busqueda),
+  );
   // En escritorio siempre hay uno en el panel: el elegido o el primero de la lista.
-  const actual = lista.find((s) => s.item_id === elegido) ?? (celular ? undefined : lista[0])
+  const actual =
+    lista.find((s) => s.item_id === elegido) ??
+    (celular ? undefined : lista[0]);
 
   function elegir(item: StockItem) {
-    setElegido(item.item_id)
-    if (celular) setHojaAbierta(true)
+    setElegido(item.item_id);
+    if (celular) setHojaAbierta(true);
   }
 
   const detalle = actual && (
     <Detalle
       item={actual}
       hoy={hoy}
-      alVerKardex={() => setAccion({ tipo: 'kardex', item: actual })}
-      alMerma={() => setAccion({ tipo: 'merma', item: actual })}
-      alAjuste={() => setAccion({ tipo: 'ajuste', item: actual })}
+      alVerKardex={() => setAccion({ tipo: "kardex", item: actual })}
+      alMerma={() => setAccion({ tipo: "merma", item: actual })}
+      alAjuste={() => setAccion({ tipo: "ajuste", item: actual })}
+      alEditarFicha={
+        actual.tipo_item === "insumo" && puede("insumos.gestionar")
+          ? () => setParams({ pestana: "fichas", insumo: actual.item_id })
+          : undefined
+      }
     />
-  )
+  );
 
   return (
     <>
@@ -68,22 +111,29 @@ export function Inventario() {
         acciones={
           // En celular: la acción principal arriba a lo ancho y las otras dos debajo, lado a lado.
           <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:gap-3">
-            {puede('inventario.merma') && (
-              <Boton variante="secundario" className="max-sm:px-3 max-sm:text-[15px]" onClick={() => setAccion({ tipo: 'merma' })}>
-                Registrar merma
-              </Boton>
-            )}
-            {puede('produccion.crear') && (
+            {puede("inventario.merma") && (
               <Boton
                 variante="secundario"
                 className="max-sm:px-3 max-sm:text-[15px]"
-                onClick={() => setParams({ pestana: 'produccion' })}
+                onClick={() => setAccion({ tipo: "merma" })}
+              >
+                Registrar merma
+              </Boton>
+            )}
+            {puede("produccion.crear") && (
+              <Boton
+                variante="secundario"
+                className="max-sm:px-3 max-sm:text-[15px]"
+                onClick={() => setParams({ pestana: "produccion" })}
               >
                 Registrar producción
               </Boton>
             )}
-            {puede('compras.crear') && (
-              <Boton className="col-span-2 -order-1 sm:order-none" onClick={() => navegar('/compras?seccion=nueva')}>
+            {puede("compras.crear") && (
+              <Boton
+                className="col-span-2 -order-1 sm:order-none"
+                onClick={() => navegar("/compras?seccion=nueva")}
+              >
                 Registrar compra
               </Boton>
             )}
@@ -91,91 +141,143 @@ export function Inventario() {
         }
       />
 
-      <Indicadores resumen={resumen.data} />
+      {veStock && <Indicadores resumen={resumen.data} />}
 
-      <ListaDetalle
-        angosto
-        lista={
-          <Tarjeta className="min-w-0 px-[34px] pt-[34px] pb-6 max-lg:p-5">
-            <div className="mb-6">
-              <Pildoras
-                etiqueta="Qué ver"
-                valor={pestana}
-                alCambiar={(p: Pestana) => setParams({ pestana: p })}
-                opciones={[
-                  { valor: 'insumos', texto: `Insumos (${insumos.length})` },
-                  { valor: 'productos', texto: `Productos en vitrina (${productos.length})` },
-                  { valor: 'movimientos', texto: 'Movimientos' },
-                ]}
-              />
-            </div>
-            {stock.isError && <Aviso>No pudimos cargar el inventario. Recarga la página para intentarlo de nuevo.</Aviso>}
-            {pestana !== 'movimientos' && (
-              <FiltroLista
-                etiqueta={pestana === 'productos' ? 'Buscar producto' : 'Buscar insumo'}
-                valor={busqueda}
-                alCambiar={setBusqueda}
-                className="mb-4 max-w-sm"
-              />
+      {permitidas.length > 0 && (
+        <div className="mb-4">
+          <Pildoras
+            etiqueta="Qué ver"
+            valor={pestana}
+            alCambiar={(p: Pestana) => setParams({ pestana: p })}
+            opciones={PESTANAS.filter((p) => permitidas.includes(p.valor)).map(
+              (p) => ({
+                valor: p.valor,
+                texto: {
+                  insumos: `Insumos (${insumos.length})`,
+                  productos: `Productos en vitrina (${productos.length})`,
+                  movimientos: "Movimientos",
+                  produccion: "Producción",
+                  fichas: "Fichas de insumos",
+                }[p.valor],
+              }),
             )}
-            {pestana === 'movimientos' ? (
-              <Movimientos stock={todos} />
-            ) : (
-              stock.isSuccess && (
-                <ListaStock
-                  items={lista}
-                  titulo={pestana === 'productos' ? 'Productos en vitrina' : 'Insumos'}
-                  seleccionado={actual?.item_id}
-                  alElegir={elegir}
-                  hoy={hoy}
-                  celular={celular}
+          />
+        </div>
+      )}
+
+      {pestana === "produccion" && <Produccion />}
+      {pestana === "fichas" && (
+        <FichasInsumos
+          key={params.get("insumo") ?? ""}
+          inicial={params.get("insumo") ?? undefined}
+        />
+      )}
+
+      {(pestana === "insumos" ||
+        pestana === "productos" ||
+        pestana === "movimientos") && (
+        <ListaDetalle
+          angosto
+          lista={
+            <Tarjeta className="min-w-0 px-[34px] pt-[34px] pb-6 max-lg:p-5">
+              {stock.isError && (
+                <Aviso>
+                  No pudimos cargar el inventario. Recarga la página para
+                  intentarlo de nuevo.
+                </Aviso>
+              )}
+              {pestana !== "movimientos" && (
+                <FiltroLista
+                  etiqueta={
+                    pestana === "productos"
+                      ? "Buscar producto"
+                      : "Buscar insumo"
+                  }
+                  valor={busqueda}
+                  alCambiar={setBusqueda}
+                  className="mb-4 max-w-sm"
                 />
-              )
-            )}
-          </Tarjeta>
-        }
-        detalle={
-          !celular && pestana !== 'movimientos' && actual ? (
-            <PanelDetalle rotulo="Detalle" titulo={actual.nombre} subtitulo={resumenItem(actual)}>
-              {detalle}
-            </PanelDetalle>
-          ) : null
-        }
-      />
+              )}
+              {pestana === "movimientos" ? (
+                <Movimientos stock={todos} />
+              ) : (
+                stock.isSuccess && (
+                  <ListaStock
+                    items={lista}
+                    titulo={
+                      pestana === "productos"
+                        ? "Productos en vitrina"
+                        : "Insumos"
+                    }
+                    seleccionado={actual?.item_id}
+                    alElegir={elegir}
+                    hoy={hoy}
+                    celular={celular}
+                  />
+                )
+              )}
+            </Tarjeta>
+          }
+          detalle={
+            !celular && pestana !== "movimientos" && actual ? (
+              <PanelDetalle
+                rotulo="Detalle"
+                titulo={actual.nombre}
+                subtitulo={resumenItem(actual)}
+              >
+                {detalle}
+              </PanelDetalle>
+            ) : null
+          }
+        />
+      )}
 
       {celular && actual && (
-        <Dialogo forma="hoja" rotulo="Detalle" titulo={actual.nombre} abierto={hojaAbierta} alCerrar={() => setHojaAbierta(false)}>
+        <Dialogo
+          forma="hoja"
+          rotulo="Detalle"
+          titulo={actual.nombre}
+          abierto={hojaAbierta}
+          alCerrar={() => setHojaAbierta(false)}
+        >
           <p className="-mt-2 mb-4 text-cafe-medio">{resumenItem(actual)}</p>
           {detalle}
         </Dialogo>
       )}
 
       <Dialogo
-        abierto={accion?.tipo === 'merma'}
+        abierto={accion?.tipo === "merma"}
         alCerrar={() => setAccion(null)}
         titulo="Registrar merma"
       >
-        {accion?.tipo === 'merma' && (
-          <FormMerma items={todos} inicial={accion.item} hoy={hoy} alTerminar={() => setAccion(null)} />
+        {accion?.tipo === "merma" && (
+          <FormMerma
+            items={todos}
+            inicial={accion.item}
+            hoy={hoy}
+            alTerminar={() => setAccion(null)}
+          />
         )}
       </Dialogo>
       <Dialogo
-        abierto={accion?.tipo === 'ajuste'}
+        abierto={accion?.tipo === "ajuste"}
         alCerrar={() => setAccion(null)}
         rotulo={accion?.item?.nombre}
         titulo="Ajuste por conteo"
       >
-        {accion?.tipo === 'ajuste' && <FormAjuste item={accion.item} alTerminar={() => setAccion(null)} />}
+        {accion?.tipo === "ajuste" && (
+          <FormAjuste item={accion.item} alTerminar={() => setAccion(null)} />
+        )}
       </Dialogo>
       <Dialogo
         forma="ancho"
-        abierto={accion?.tipo === 'kardex'}
+        abierto={accion?.tipo === "kardex"}
         alCerrar={() => setAccion(null)}
         rotulo="Kardex"
-        titulo={accion?.item?.nombre ?? ''}
+        titulo={accion?.item?.nombre ?? ""}
       >
-        {accion?.tipo === 'kardex' && <Kardex item={accion.item} />}
+        {accion?.tipo === "kardex" && <Kardex item={accion.item} />}
       </Dialogo>
     </>
-  )
+  );
 }

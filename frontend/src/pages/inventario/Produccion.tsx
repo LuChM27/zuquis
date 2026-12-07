@@ -13,7 +13,7 @@ import type { Pagina, Produccion as TProduccion, Producto, VistaPreviaProduccion
 import { cantidadLegible, costoPorUnidad, fechaDiaMes, fechaIso, hoyIso } from '../../lib/unidades'
 import { mensajeDeError } from '../configuracion/acciones'
 import { TarjetaLista } from '../configuracion/comun'
-import { leerCantidad } from '../inventario/comun'
+import { leerCantidad } from './comun'
 
 const TAMANO = 50
 

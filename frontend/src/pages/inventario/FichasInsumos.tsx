@@ -11,16 +11,17 @@ import type { Insumo, Presentacion } from '../../lib/tipos'
 import { cantidadLegible } from '../../lib/unidades'
 import { mensajeDeError, useSeleccion } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
-import { leerCantidad } from '../inventario/comun'
+import { leerCantidad } from './comun'
 
 const UNIDADES: Record<string, string> = { g: 'Gramos (g)', ml: 'Mililitros (ml)', und: 'Unidades (und)' }
 
-export function Insumos() {
+/** Crear y editar insumos con sus presentaciones (antes en Carta; en Inventario desde el 05/12/2026). */
+export function FichasInsumos({ inicial }: { inicial?: string }) {
   const insumos = useQuery({
     queryKey: ['insumos', 'todos'],
     queryFn: () => api<Insumo[]>('/insumos?incluir_inactivos=true'),
   })
-  const { sel, version, elegir, fijar } = useSeleccion()
+  const { sel, version, elegir, fijar } = useSeleccion(inicial)
   const [busqueda, setBusqueda] = useState('')
   const todos = insumos.data ?? []
   const lista = todos.filter((i) => coincide(i.nombre, busqueda))
