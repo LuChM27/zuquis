@@ -41,7 +41,9 @@ try {
             } catch {
                 Write-Host "El respaldo falló: $_"
                 Start-Service ZuquisAPI, ZuquisTareas
-                if ((Get-Service ZuquisImpresion).StartType -eq 'Automatic') { Start-Service ZuquisImpresion }
+                foreach ($id in 'ZuquisImpresion', 'ZuquisTunel') {
+                    if ((Existe-Servicio $id) -and (Get-Service $id).StartType -eq 'Automatic') { Start-Service $id }
+                }
                 $codigo = 10
                 throw 'No se pudo hacer el respaldo.'
             }
@@ -71,6 +73,7 @@ try {
             throw 'El sistema no respondió después de actualizar.'
         }
         Start-Service ZuquisTareas
+        Aplicar-Tunel -Datos $Datos
         if (Test-Path (Join-Path $Datos 'agente.ini')) {
             Set-Service ZuquisImpresion -StartupType Automatic
             Start-Service ZuquisImpresion

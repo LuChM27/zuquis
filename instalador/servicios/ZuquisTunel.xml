@@ -1,0 +1,18 @@
+<!-- Túnel HTTPS de Cloudflare para los celulares (#70). Arranca en Manual: Aplicar-Tunel
+     (servicios.ps1) lo pone en Automatic solo si zuquis.ini tiene TUNEL=si. -->
+<service>
+  <id>ZuquisTunel</id>
+  <name>Zuqui's - Celulares por internet</name>
+  <description>Túnel HTTPS de Cloudflare para abrir el sistema desde los celulares.</description>
+  <executable>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</executable>
+  <arguments>-NoProfile -ExecutionPolicy Bypass -File "{{PROGRAMAS}}\scripts\tunel.ps1"</arguments>
+  <workingdirectory>{{DATOS}}</workingdirectory>
+  <env name="ZUQUIS_CONFIG" value="{{DATOS}}\zuquis.ini"/>
+  <depend>ZuquisAPI</depend>
+  <startmode>Manual</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>{{DATOS}}\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>5</keepFiles></log>
+</service>

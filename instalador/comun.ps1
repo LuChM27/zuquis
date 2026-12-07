@@ -95,6 +95,18 @@ function Esperar-Salud {
     return $false
 }
 
+function Argumentos-Tunel {
+    <# Argumentos de cloudflared para ZuquisTunel (#70), según zuquis.ini. Sin TUNEL_TOKEN: túnel
+       rápido (*.trycloudflare.com) hacia 127.0.0.1 —no localhost, que puede ser ::1 y la API solo
+       cree la IP reenviada desde 127.0.0.1—. Con token: el túnel con nombre del dominio propio; el
+       token va por la variable TUNNEL_TOKEN, nunca en la línea de comandos. #>
+    param([hashtable]$Ini, [int]$Puerto)
+    $metricas = if ($Ini.TUNEL_METRICAS) { $Ini.TUNEL_METRICAS } else { '127.0.0.1:20241' }
+    $base = @('tunnel', '--no-autoupdate', '--metrics', $metricas)
+    if ($Ini.TUNEL_TOKEN) { return $base + @('run') }
+    return $base + @('--url', "http://127.0.0.1:$Puerto")
+}
+
 function Limpiar-Respaldos {
     <# Deja solo los $Conservar respaldos de actualización (antes-de-*.dump) más recientes. #>
     param([string]$Carpeta, [int]$Conservar = 5)

@@ -5,7 +5,7 @@
 #       -Agente agente-impresion\dist\zuquis-impresion.exe -Msys C:\msys64\mingw64
 #
 # Deja en -Salida (por defecto instalador\salida\Zuquis):
-#   python\  pgsql\  gtk\  app\  web\  agente\  servicios\  scripts\
+#   python\  pgsql\  gtk\  app\  web\  agente\  tunel\  servicios\  scripts\
 param(
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$Web,
@@ -83,10 +83,13 @@ try {
     New-Item -ItemType Directory (Join-Path $gtk 'etc') | Out-Null
     Copy-Item -Recurse (Join-Path $Msys 'etc\fonts') (Join-Path $gtk 'etc\fonts')
 
-    Write-Host '== Pantalla, agente, servicios y scripts'
+    Write-Host '== Pantalla, agente, túnel, servicios y scripts'
     Copy-Item -Recurse $Web (Join-Path $Salida 'web')
     New-Item -ItemType Directory (Join-Path $Salida 'agente') | Out-Null
     Copy-Item $Agente (Join-Path $Salida 'agente\zuquis-impresion.exe')
+    # cloudflared: el túnel HTTPS para los celulares (servicio ZuquisTunel, #70).
+    New-Item -ItemType Directory (Join-Path $Salida 'tunel') | Out-Null
+    Copy-Item (Obtener $versiones.cloudflared) (Join-Path $Salida 'tunel\cloudflared.exe')
     $servicios = Join-Path $Salida 'servicios'
     New-Item -ItemType Directory $servicios | Out-Null
     Copy-Item (Obtener $versiones.winsw) (Join-Path $servicios 'WinSW-x64.exe')

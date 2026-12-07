@@ -4,7 +4,8 @@
 ;
 ; Instalación silenciosa (solo para la prueba de CI):
 ;   ZuquisInstalador.exe /VERYSILENT /SUPPRESSMSGBOXES /ADMINNOMBRE=... /ADMINEMAIL=...
-;       /ADMINCLAVEARCHIVO=<archivo con la clave, se borra al leerlo> [/IMPRESORA=...]
+;       /ADMINCLAVEARCHIVO=<archivo con la clave, se borra al leerlo> [/IMPRESORA=...] [/TUNEL=si|no]
+;   /TUNEL (por defecto si): celulares por internet con el túnel de Cloudflare (#70).
 
 #ifndef Version
   #define Version "0.0.0"
@@ -55,6 +56,8 @@ Name: "{autoprograms}\Zuqui's"; Filename: "{app}\Zuquis.url"
 Name: "{autodesktop}\Zuqui's"; Filename: "{app}\Zuquis.url"
 Name: "{autoprograms}\Zuqui's - Conectar impresora"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\conectar-impresora.ps1"""
+Name: "{autoprograms}\Zuqui's - Celulares por internet"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\celulares-internet.ps1"""
 
 [Run]
 Filename: "{app}\Zuquis.url"; Description: "Abrir Zuqui's"; Flags: shellexec postinstall skipifsilent nowait
@@ -73,6 +76,7 @@ var
   EsActualizacion: Boolean;
   PaginaAdmin: TInputQueryWizardPage;
   PaginaImpresora: TInputOptionWizardPage;
+  PaginaCelulares: TInputOptionWizardPage;
   Impresoras: TArrayOfString;
 
 function Datos(): String;
@@ -147,11 +151,20 @@ begin
     PaginaImpresora.Add(Impresoras[I]);
   PaginaImpresora.Add('Configurar después');
   PaginaImpresora.SelectedValueIndex := 0;
+
+  PaginaCelulares := CreateInputOptionPage(PaginaImpresora.ID, 'Celulares',
+    'Abrir el sistema desde los celulares',
+    'Se puede cambiar después con el acceso directo «Zuqui''s - Celulares por internet».',
+    False, False);
+  PaginaCelulares.Add('Celulares por internet (HTTPS): permite compartir el PDF y usar la app en el celular. ' +
+    'La pantalla de ingreso queda accesible desde internet, protegida con usuario y contraseña.');
+  PaginaCelulares.Values[0] := True;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := EsActualizacion and ((PageID = PaginaAdmin.ID) or (PageID = PaginaImpresora.ID));
+  Result := EsActualizacion and ((PageID = PaginaAdmin.ID) or (PageID = PaginaImpresora.ID) or
+    (PageID = PaginaCelulares.ID));
 end;
 
 function Avisar(Texto: String): Boolean;
@@ -228,6 +241,17 @@ begin
     Result := '';
 end;
 
+function Tunel(): String;
+begin
+  if WizardSilent() then begin
+    Result := Lowercase(Parametro('TUNEL'));
+    if Result <> 'no' then Result := 'si';
+  end else if PaginaCelulares.Values[0] then
+    Result := 'si'
+  else
+    Result := 'no';
+end;
+
 procedure Instalar();
 var
   Codigo: Integer;
@@ -249,7 +273,7 @@ begin
   WizardForm.StatusLabel.Caption := 'Preparando la base de datos y los servicios...';
   if not PowerShell(ExpandConstant('{app}\scripts\instalar.ps1'),
       '-Programas "' + ExpandConstant('{app}') + '" -AdminNombre "' + Nombre + '" -AdminEmail "' + Correo +
-      '" -ClaveArchivo "' + ClaveArchivo + '" -Impresora "' + Impresora() + '"', Codigo) or (Codigo <> 0) then
+      '" -ClaveArchivo "' + ClaveArchivo + '" -Impresora "' + Impresora() + '" -Tunel ' + Tunel(), Codigo) or (Codigo <> 0) then
     SuppressibleMsgBox('La instalación no terminó bien (código ' + IntToStr(Codigo) + '). Revisa ' +
       Datos() + '\logs\instalacion.log y la guía docs/instalacion.md.', mbCriticalError, MB_OK, IDOK);
 end;
