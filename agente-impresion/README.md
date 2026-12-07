@@ -13,7 +13,9 @@ los 15 s y, al tercer intento, el trabajo queda como fallido con un botón Reint
 
 ## Instalación
 
-La hace el instalador del sistema (#50). A mano:
+La hace el instalador del sistema (#50, ver `docs/instalacion.md`): queda como el servicio de
+Windows **ZuquisImpresion** y se conecta en el asistente o, después, con el acceso directo
+**Zuqui's - Conectar impresora**. A mano (desarrollo):
 
 1. En el sistema: Configuración → Impresora → Conectar un equipo. Copia el token.
 2. Copia `agente.ini.ejemplo` a `C:\ProgramData\Zuquis\agente.ini` y llena `token` e

@@ -43,6 +43,20 @@ describe('Conectar celular en la barra lateral', () => {
     expect(screen.queryByRole('button', { name: 'Conectar celular' })).not.toBeInTheDocument()
   })
 
+  it('solo administración consulta si hay versión nueva', async () => {
+    montar(['caja.abrir', 'ventas.crear'])
+    await screen.findByText('Caja cerrada')
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    expect(urls.some((u) => u.endsWith('/sistema/version'))).toBe(false)
+  })
+
+  it('administración sí la consulta', async () => {
+    montar(['config.editar'])
+    await vi.waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/sistema/version'))).toBe(true),
+    )
+  })
+
   it('en el celular no aparece (ya está en el celular)', () => {
     montar(['caja.abrir'], true)
     expect(screen.queryByRole('button', { name: 'Conectar celular' })).not.toBeInTheDocument()

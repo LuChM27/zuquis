@@ -1,0 +1,14 @@
+<!-- Programa de impresión en la impresora POS por USB (#63). -->
+<service>
+  <id>ZuquisImpresion</id>
+  <name>Zuqui's - Impresión</name>
+  <description>Imprime en la impresora POS los tickets que el sistema pone en la cola.</description>
+  <executable>{{PROGRAMAS}}\agente\zuquis-impresion.exe</executable>
+  <arguments>--config "{{DATOS}}\agente.ini"</arguments>
+  <workingdirectory>{{DATOS}}</workingdirectory>
+  <depend>ZuquisAPI</depend>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <logpath>{{DATOS}}\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>5</keepFiles></log>
+</service>
