@@ -21,6 +21,28 @@ function Enviar-Entrada {
     try { $Entrada | & $Exe @Argumentos } finally { $global:OutputEncoding = $antes }
 }
 
+function Terminar-Procesos {
+    <# Cierra lo que siga corriendo desde $Carpeta después de detener los servicios (el .exe de
+       PyInstaller deja un proceso hijo que puede sobrevivir y bloquear el archivo), para que
+       el asistente pueda reemplazar o borrar los programas. -MenosBase deja vivo PostgreSQL. #>
+    param([string]$Carpeta, [switch]$MenosBase)
+    $raiz = (Resolve-Path $Carpeta).Path.TrimEnd('\') + '\'
+    $vivos = {
+        @(Get-CimInstance Win32_Process | Where-Object {
+                $_.ExecutablePath -and $_.ExecutablePath.StartsWith($raiz, [StringComparison]::OrdinalIgnoreCase) -and
+                $_.Name -notlike 'unins*' -and  # el desinstalador de Inno, que es quien llama
+                -not ($MenosBase -and $_.ExecutablePath -like '*\pgsql\*')
+            })
+    }
+    foreach ($p in & $vivos) {
+        Write-Host "Cerrando $($p.Name) ($($p.ProcessId)) que seguía abierto"
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    $limite = (Get-Date).AddSeconds(15)
+    while ((& $vivos).Count -gt 0 -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
+    if ((& $vivos).Count -gt 0) { throw "No se pudieron cerrar los programas que corren desde $Carpeta." }
+}
+
 function Elegir-Puerto {
     <# El primer puerto libre de la lista (80 y luego 8080). Ocupados: para las pruebas. #>
     param([int[]]$Candidatos = @(80, 8080), [int[]]$Ocupados = $null)

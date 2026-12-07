@@ -76,6 +76,22 @@ try {
         if ("$leido".Trim() -ne $esperado) { throw "llegó $leido" }
         $global:OutputEncoding -isnot [Text.UTF8Encoding]  # y deja la codificación global como estaba
     }
+    Comprobar 'Terminar-Procesos cierra lo que corre desde la carpeta y deja borrar el .exe' {
+        $carpeta = Join-Path $env:TEMP ('zuquis procesos ' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Force (Join-Path $carpeta 'agente') | Out-Null
+        $exe = Join-Path $carpeta 'agente\espera.exe'
+        Copy-Item (Join-Path $env:SystemRoot 'System32\PING.EXE') $exe
+        $p = Start-Process $exe -ArgumentList '-n', '120', '127.0.0.1' -WindowStyle Hidden -PassThru
+        try {
+            Start-Sleep -Milliseconds 500
+            Terminar-Procesos $carpeta
+            Remove-Item $exe -ErrorAction Stop
+            $p.HasExited
+        } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Remove-Item -Recurse -Force $carpeta -ErrorAction SilentlyContinue
+        }
+    }
     Comprobar 'Esperar-Salud contra un puerto cerrado responde $false a tiempo' {
         $t = Measure-Command { $r = Esperar-Salud 'http://127.0.0.1:9/api/v1/salud' 2 }
         ($r -eq $false) -and ($t.TotalSeconds -lt 8)

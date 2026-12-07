@@ -69,10 +69,10 @@ try {
     Write-Host '== PostgreSQL'
     Expandir (Obtener $versiones.postgresql) (Join-Path $tmp 'pg')
     Move-Item (Join-Path $tmp 'pg\pgsql') (Join-Path $Salida 'pgsql')
-    foreach ($sobra in 'pgAdmin', 'StackBuilder', 'doc', 'include', 'symbols') {
-        $p = Join-Path $Salida "pgsql\$sobra"
-        if (Test-Path $p) { Remove-Item -Recurse -Force $p }
-    }
+    # pgAdmin viene como «pgAdmin 4»: con comodín, para no depender del número.
+    Get-ChildItem (Join-Path $Salida 'pgsql') -Directory |
+        Where-Object { $_.Name -like 'pgAdmin*' -or $_.Name -in 'StackBuilder', 'doc', 'include', 'symbols' } |
+        Remove-Item -Recurse -Force
 
     # GTK/Pango de MSYS2 (mingw64): en el runner solo está instalado pango y sus dependencias,
     # así que se copia todo bin\*.dll. fontconfig busca su configuración en ..\etc\fonts.

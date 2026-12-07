@@ -133,11 +133,12 @@ function Escribir-Acceso([string]$Programas, [int]$Puerto) {
     [IO.File]::WriteAllText((Join-Path $Programas 'Zuquis.url'), "[InternetShortcut]`r`nURL=$url`r`n")
 }
 
-function Detener-Servicios {
+function Detener-Servicios([string]$Programas) {
     <# La API, las tareas y la impresión; la base sigue arriba (hace falta para el respaldo). #>
     foreach ($id in 'ZuquisImpresion', 'ZuquisTareas', 'ZuquisAPI') {
         if (Existe-Servicio $id) { Stop-Service $id -Force }
     }
+    Terminar-Procesos $Programas -MenosBase
 }
 
 function Respaldar([string]$Programas, [string]$Datos, [string]$Version) {
@@ -172,4 +173,5 @@ function Quitar-Servicios([string]$Programas) {
         Ejecutar (Join-Path $Programas 'pgsql\bin\pg_ctl.exe') @('unregister', '-N', 'ZuquisDB')
     }
     Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if (Test-Path $Programas) { Terminar-Procesos $Programas }
 }

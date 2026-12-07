@@ -33,7 +33,7 @@ try {
             New-Item -ItemType File -Force $pendiente | Out-Null
             Write-Host 'Sin base instalada: el respaldo se hace después de copiar los archivos.'
         } else {
-            Detener-Servicios
+            Detener-Servicios -Programas $Programas
             if ((Get-Service ZuquisDB).Status -ne 'Running') { Start-Service ZuquisDB }
             Esperar-Base -Programas $Programas
             try {
@@ -47,6 +47,7 @@ try {
             }
             # Con la base detenida, el asistente puede reemplazar los binarios de PostgreSQL.
             Stop-Service ZuquisDB -Force
+            Terminar-Procesos $Programas
         }
     } else {
         Registrar-Servicios -Programas $Programas -Datos $Datos
