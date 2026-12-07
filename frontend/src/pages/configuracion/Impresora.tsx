@@ -95,6 +95,12 @@ function FormImpresora({ inicial }: { inicial: ImpresoraConfig }) {
           activo={valores.imprimir_al_cobrar}
           alCambiar={(v) => cambiar({ imprimir_al_cobrar: v })}
         />
+        <Interruptor
+          etiqueta="Cortar el papel automáticamente"
+          ayuda="Apágalo si la impresora no tiene cuchilla (pita y se queda en error al terminar). El papel sale un poco más largo para arrancarlo a mano."
+          activo={valores.cortar_papel}
+          alCambiar={(v) => cambiar({ cortar_papel: v })}
+        />
         <details className="text-sm">
           <summary className="cursor-pointer font-semibold text-cafe-medio">Avanzado</summary>
           <Campo

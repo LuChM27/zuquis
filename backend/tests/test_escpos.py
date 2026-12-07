@@ -4,7 +4,9 @@ import re
 
 from app.shared.escpos import COLUMNAS, Ticket
 
-COMANDOS = re.compile(r"\x1b@|\x1c\.|\x1b[tEad].|\x1d!.|\x1dV..", re.DOTALL)
+SIN_CUCHILLA = b"\x1ba\x01\x1b3\xff.\n\x1b2\x1ba\x00"
+
+COMANDOS = re.compile(r"\x1b@|\x1c\.|\x1b[tEad3].|\x1b2|\x1d!.|\x1dV..", re.DOTALL)
 
 
 def lineas(t: Ticket) -> list[str]:
@@ -79,6 +81,16 @@ def test_linea_ocupa_el_ancho():
 
 def test_cortar():
     assert Ticket(32).cortar().bytes().endswith(b"\x1dV\x42\x00")
+
+
+def test_sin_cuchilla_avanza_el_papel_en_vez_de_cortar():
+    # Una impresora sin cuchilla se queda en error con el corte: la última línea tiene que
+    # pasar el borde para arrancarla a mano.
+    # Algunas se saltan los avances en blanco: avanza con un punto y el interlineado al máximo.
+    datos = Ticket(32, cuchilla=False).texto("Gracias").cortar().bytes()
+    assert b"\x1dV" not in datos
+    assert datos.endswith(SIN_CUCHILLA)
+    assert lineas(Ticket(32, cuchilla=False).cortar())[-2:] == [".", ""]
 
 
 def test_signos_tipograficos_se_cambian_por_su_equivalente():

@@ -30,7 +30,7 @@ const RESPUESTAS: Record<string, unknown> = {
     margen_minimo: '30.0000',
     impuestos: { activo: false, tipo: null, tarifa: '0.0000', precios_incluyen_impuesto: true },
     formato_comprobante: 'media_carta',
-    impresora: { papel: '80mm', copias: 1, imprimir_al_cobrar: false, tabla_caracteres: 19 },
+    impresora: { papel: '80mm', copias: 1, imprimir_al_cobrar: false, tabla_caracteres: 19, cortar_papel: true },
   },
   '/api/v1/impresion/agentes': [
     { id: 'a1', nombre: 'PC de caja', ultimo_contacto: '2026-12-01T12:00:00Z', conectado: true, revocado: false },
@@ -115,6 +115,17 @@ describe('Configuración', () => {
     expect(screen.getByLabelText('Papel')).toHaveValue('80mm')
     expect(await screen.findByText('PC de caja')).toBeInTheDocument()
     expect(screen.getByText('Conectada')).toBeInTheDocument()
+  })
+
+  it('apagar el corte se guarda para impresoras sin cuchilla', async () => {
+    montar('/configuracion?seccion=impresora')
+    const corte = await screen.findByRole('switch', { name: /Cortar el papel automáticamente/ })
+    expect(corte).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(corte)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body)).impresora.cortar_papel).toBe(false)
   })
 
   it('el token de un equipo nuevo se muestra una sola vez', async () => {

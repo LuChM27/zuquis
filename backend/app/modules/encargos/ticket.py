@@ -10,9 +10,11 @@ from app.shared.escpos import COLUMNAS, Ticket
 from app.shared.pdf import fecha_hora
 
 
-def orden(db: Session, ctx: Contexto, e: EncargoSalida, papel: str, tabla: int) -> bytes:
+def orden(
+    db: Session, ctx: Contexto, e: EncargoSalida, papel: str, tabla: int, cuchilla: bool = True
+) -> bytes:
     negocio = configuracion.valor(db, ctx.sede_id, "negocio")
-    t = Ticket(COLUMNAS[papel], tabla)
+    t = Ticket(COLUMNAS[papel], tabla, cuchilla)
     t.texto(negocio.nombre, negrita=True, alinear="centro")
     t.linea()
     t.texto(f"ORDEN DE ENCARGO {e.numero}", negrita=True)

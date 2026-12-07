@@ -32,9 +32,9 @@ PERMISOS = {
 TODOS_LOS_PERMISOS = tuple(sorted({p for ps in PERMISOS.values() for p in ps}))
 
 
-def _pagina_de_prueba(db: Session, ctx: Contexto, papel: str, tabla: int) -> bytes:
+def _pagina_de_prueba(db: Session, ctx: Contexto, papel: str, tabla: int, cuchilla: bool) -> bytes:
     negocio = configuracion.valor(db, ctx.sede_id, "negocio")
-    t = Ticket(COLUMNAS[papel], tabla)
+    t = Ticket(COLUMNAS[papel], tabla, cuchilla)
     t.texto(negocio.nombre, negrita=True, doble=True, alinear="centro")
     t.texto("Página de prueba", negrita=True, alinear="centro")
     t.linea()
@@ -48,32 +48,34 @@ def _pagina_de_prueba(db: Session, ctx: Contexto, papel: str, tabla: int) -> byt
 
 def _contenido(db: Session, ctx: Contexto, tipo: str, referencia_id: uuid.UUID | None) -> bytes:
     impresora = configuracion.valor(db, ctx.sede_id, "impresora")
-    papel, tabla = impresora.papel, impresora.tabla_caracteres
+    papel, tabla, cuchilla = impresora.papel, impresora.tabla_caracteres, impresora.cortar_papel
     if tipo == "comprobante":
         from app.modules.ventas import service as ventas
         from app.modules.ventas import ticket
 
         v = ventas.salida(db, ventas.obtener(db, ctx, referencia_id))
-        uno = ticket.comprobante(db, ctx, v, papel, tabla)
+        uno = ticket.comprobante(db, ctx, v, papel, tabla, cuchilla)
         return uno * impresora.copias
     if tipo == "cierre":
         from app.modules.caja import cierre, ticket
 
-        return ticket.cierre(db, ctx, cierre.detalle(db, ctx, referencia_id), papel, tabla)
+        return ticket.cierre(
+            db, ctx, cierre.detalle(db, ctx, referencia_id), papel, tabla, cuchilla
+        )
     if tipo == "comanda":
         from app.modules.pedidos import service as pedidos
         from app.modules.pedidos import ticket
 
         return ticket.comanda(
-            db, ctx, pedidos.obtener_comanda(db, ctx, referencia_id), papel, tabla
+            db, ctx, pedidos.obtener_comanda(db, ctx, referencia_id), papel, tabla, cuchilla
         )
     if tipo == "orden_encargo":
         from app.modules.encargos import service as encargos
         from app.modules.encargos import ticket
 
         e = encargos.salida(db, ctx, encargos.obtener(db, ctx, referencia_id))
-        return ticket.orden(db, ctx, e, papel, tabla)
-    return _pagina_de_prueba(db, ctx, papel, tabla)
+        return ticket.orden(db, ctx, e, papel, tabla, cuchilla)
+    return _pagina_de_prueba(db, ctx, papel, tabla, cuchilla)
 
 
 def encolar(

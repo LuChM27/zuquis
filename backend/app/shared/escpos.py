@@ -21,8 +21,9 @@ EQUIVALENTES = str.maketrans(
 
 
 class Ticket:
-    def __init__(self, columnas: int, tabla_caracteres: int = 19) -> None:
+    def __init__(self, columnas: int, tabla_caracteres: int = 19, cuchilla: bool = True) -> None:
         self.columnas = columnas
+        self.cuchilla = cuchilla
         # FS . apaga el modo chino con que arrancan muchas impresoras genéricas (si no, las
         # tildes salen como caracteres chinos); las Epson lo ignoran.
         self._datos = bytearray(ESC + b"@" + FS + b"." + ESC + b"t" + bytes([tabla_caracteres]))
@@ -82,8 +83,18 @@ class Ticket:
         return self
 
     def cortar(self) -> "Ticket":
-        """Avanza el papel hasta la cuchilla y hace corte parcial."""
-        self._datos += GS + b"V\x42\x00"
+        """Avanza el papel hasta la cuchilla y hace corte parcial.
+
+        Sin cuchilla (o con la cuchilla trabada, que deja la impresora en error) el papel tiene
+        que avanzar unos 3 cm para que la última línea pase el borde donde se arranca a mano.
+        Hay impresoras genéricas que se saltan todo avance en blanco (saltos vacíos, ESC d,
+        ESC J, imágenes blancas), así que se imprime un punto con 255 puntos de interlineado
+        (3,2 cm a 203 ppp): el punto sale afuera y no queda nada adentro para el ticket
+        siguiente."""
+        if self.cuchilla:
+            self._datos += GS + b"V\x42\x00"
+        else:
+            self._datos += ESC + b"a\x01" + ESC + b"3\xff" + b".\n" + ESC + b"2" + ESC + b"a\x00"
         return self
 
     def bytes(self) -> bytes:

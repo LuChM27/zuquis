@@ -11,6 +11,7 @@ from app.modules.ventas import service as ventas
 from app.modules.ventas import ticket
 from tests.conftest import SEDE_PRINCIPAL
 from tests.fixtures_ventas import API, vender, venta_mockup
+from tests.test_escpos import SIN_CUCHILLA
 
 pytestmark = pytest.mark.usefixtures("caja_abierta")
 
@@ -131,7 +132,20 @@ def test_config_impresora_valida(cliente, admin):
         "copias": 1,
         "imprimir_al_cobrar": False,
         "tabla_caracteres": 19,
+        "cortar_papel": True,
     }
+
+
+def test_sin_cuchilla_ningun_ticket_corta(cliente, admin, db, venta):
+    cliente.patch(
+        f"{API}/configuracion", headers=admin, json={"impresora": {"cortar_papel": False}}
+    )
+    for tipo, ref in (("comprobante", venta["id"]), ("prueba", None)):
+        r = encolar(cliente, admin, tipo, ref)
+        assert r.status_code == 201, r.text
+        contenido = db.get(TrabajoImpresion, uuid.UUID(r.json()["id"])).contenido
+        assert b"V" not in contenido
+        assert contenido.endswith(SIN_CUCHILLA)
 
 
 def test_cierre_ajeno_no_se_consulta_ni_reintenta(cliente, admin, crear_usuario, login, metodos):
