@@ -53,10 +53,14 @@ const sesion: Sesion = {
   iniciar: async () => {},
   cerrar: async () => {},
   adoptar: async () => {},
-  puede: () => true,
+  puede: (p: string) => permitidos === null || permitidos.includes(p),
 }
 
-function montar(ruta = '/configuracion') {
+/** null = todos los permisos. */
+let permitidos: string[] | null = null
+
+function montar(ruta = '/configuracion', permisos: string[] | null = null) {
+  permitidos = permisos
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -133,5 +137,30 @@ describe('Configuración', () => {
     expect(await screen.findByRole('img', { name: 'Código QR para abrir el sistema en el celular' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Celulares' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/Agregar a la pantalla de inicio/)).toBeInTheDocument()
+  })
+
+  it('?grupo=equipos muestra solo Impresora y Celulares', async () => {
+    montar('/configuracion?grupo=equipos')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Equipos' })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Impresora', 'Celulares'])
+  })
+
+  it('cambiar a Celulares conserva el grupo', async () => {
+    montar('/configuracion?grupo=equipos')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Celulares' }))
+    expect(screen.getByRole('tab', { name: 'Celulares' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { level: 1, name: 'Equipos' })).toBeInTheDocument()
+  })
+
+  it('un enlace viejo ?seccion=sedes abre Negocio y sedes con Sedes elegida', async () => {
+    montar('/configuracion?seccion=sedes')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Negocio y sedes' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Sedes' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('quien solo gestiona usuarios entra a Personas y permisos aunque pida Equipos', async () => {
+    montar('/configuracion?grupo=equipos', ['usuarios.gestionar'])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Personas y permisos' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Impresora' })).not.toBeInTheDocument()
   })
 })
