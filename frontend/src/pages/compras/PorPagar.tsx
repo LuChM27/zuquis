@@ -10,7 +10,7 @@ import { fechaIso, hoyIso } from '../../lib/unidades'
 import { DetalleCompra } from './ListaCompras'
 
 /** Cuentas por pagar por proveedor; al elegir una, sus compras pendientes y el pago. */
-export function PorPagar() {
+export function PorPagarCompras() {
   const cuentas = useQuery({ queryKey: ['compras', 'por-pagar'], queryFn: () => api<CuentaPorPagar[]>('/compras/por-pagar') })
   const pendientes = useQuery({
     queryKey: ['compras', 'lista', 'pendientes'],
