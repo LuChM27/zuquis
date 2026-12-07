@@ -44,12 +44,30 @@ function Entrar {
 
 function Categorias($Cabeceras) { return @(Invoke-RestMethod (Url '/categorias-gasto') -Headers $Cabeceras | ForEach-Object { $_ }) }
 
+function Servicios-Corriendo([string]$Cuando) {
+    # Un servicio puede tardar en pasar a Running; si no llega, se muestra por qué.
+    foreach ($s in $servicios) {
+        $limite = (Get-Date).AddSeconds(30)
+        while ((Get-Service $s).Status -ne 'Running' -and (Get-Date) -lt $limite) { Start-Sleep -Seconds 2 }
+        $estado = (Get-Service $s).Status
+        if ($estado -ne 'Running') {
+            Write-Host "--- $s quedó en $estado"
+            $logPg = Get-ChildItem (Join-Path $datos 'datos\log') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($logPg) { Get-Content $logPg.FullName -Tail 30 | Write-Host }
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-15) } -MaxEvents 200 -ErrorAction SilentlyContinue |
+                Where-Object { $_.ProviderName -match 'PostgreSQL|Zuquis' -or $_.Message -match 'Zuquis' } | Select-Object -First 10 |
+                ForEach-Object { Write-Host "$($_.TimeCreated) $($_.ProviderName): $($_.Message)" }
+            Afirmar $false "el servicio $s debe estar corriendo $Cuando"
+        }
+    }
+}
+
 Paso 'Instalación nueva (ruta con espacios, clave con comillas y ñ, impresora)'
 $archivoClave = Join-Path $env:TEMP 'zuquis-clave.txt'
 [IO.File]::WriteAllText($archivoClave, $clave, (New-Object Text.UTF8Encoding $false))
 Correr-Instalador $Instalador @('/ADMINNOMBRE="Dueña de prueba"', "/ADMINEMAIL=$correo", "/ADMINCLAVEARCHIVO=`"$archivoClave`"", "/IMPRESORA=`"$Impresora`"")
 Afirmar (-not (Test-Path $archivoClave)) 'el archivo de la clave debe borrarse'
-foreach ($s in $servicios) { Afirmar ((Get-Service $s).Status -eq 'Running') "el servicio $s debe estar corriendo" }
+Servicios-Corriendo 'después de instalar'
 Afirmar (Esperar-Salud (Url '/salud') 60) 'la API debe responder'
 $cab = Entrar
 $agente = Get-Content (Join-Path $datos 'agente.ini') -Raw
@@ -68,7 +86,7 @@ Afirmar ((Categorias (Entrar)).nombre -contains $nombre) 'los datos deben seguir
 $respaldos = @(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.dump')
 Afirmar ($respaldos.Count -eq 1 -and $respaldos[0].Length -gt 0) 'debe haber un respaldo de la actualización'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar'
-foreach ($s in $servicios) { Afirmar ((Get-Service $s).Status -eq 'Running') "el servicio $s debe seguir corriendo" }
+Servicios-Corriendo 'después de actualizar'
 
 Paso 'Desinstalación'
 $p = Start-Process (Join-Path $programas 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
@@ -80,7 +98,7 @@ Afirmar (-not (Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue)
 
 Paso 'Reinstalación sobre los datos que quedaron'
 Correr-Instalador $InstaladorNuevo
-foreach ($s in $servicios) { Afirmar ((Get-Service $s).Status -eq 'Running') "el servicio $s debe volver" }
+Servicios-Corriendo 'después de reinstalar'
 Afirmar ((Categorias (Entrar)).nombre -contains $nombre) 'los datos deben seguir después de reinstalar'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar al reinstalar'
 Afirmar (@(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.dump').Count -eq 2) 'la reinstalación también respalda'

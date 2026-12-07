@@ -88,12 +88,10 @@ function Invocar-Cli([string]$Programas, [string]$Datos, [string[]]$Argumentos, 
     $python = Join-Path $Programas 'python\python.exe'
     $env:ZUQUIS_CONFIG = Join-Path $Datos 'zuquis.ini'
     $env:PYTHONUTF8 = '1'
-    # Local a esta función: 5.1 manda a los programas en ASCII por defecto y la ñ se perdería.
-    $OutputEncoding = New-Object Text.UTF8Encoding $false
     $ErrorActionPreference = 'Continue'  # se juzga por el código de salida
     Push-Location (Join-Path $Programas 'app')
     try {
-        if ($Entrada) { $Entrada | & $python -m app.cli @Argumentos } else { & $python -m app.cli @Argumentos }
+        if ($Entrada) { Enviar-Entrada $python (@('-m', 'app.cli') + $Argumentos) $Entrada } else { & $python -m app.cli @Argumentos }
         if ($LASTEXITCODE -ne 0) { throw "El comando $($Argumentos[0]) falló ($LASTEXITCODE)." }
     } finally {
         Pop-Location

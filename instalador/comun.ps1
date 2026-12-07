@@ -10,6 +10,17 @@ function Ejecutar {
     if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $Exe -Leaf) salió con el código $LASTEXITCODE." }
 }
 
+function Enviar-Entrada {
+    <# Corre un programa con $Entrada por su entrada estándar, en UTF-8, y devuelve su salida. #>
+    param([string]$Exe, [string[]]$Argumentos, [string]$Entrada)
+    # 5.1 manda el pipe a los programas en ASCII (la ñ llega como ?) y solo mira el
+    # $OutputEncoding global: uno local se ignora. Se cambia mientras dura y se devuelve.
+    $antes = $global:OutputEncoding
+    $global:OutputEncoding = New-Object Text.UTF8Encoding $false
+    $ErrorActionPreference = 'Continue'
+    try { $Entrada | & $Exe @Argumentos } finally { $global:OutputEncoding = $antes }
+}
+
 function Elegir-Puerto {
     <# El primer puerto libre de la lista (80 y luego 8080). Ocupados: para las pruebas. #>
     param([int[]]$Candidatos = @(80, 8080), [int[]]$Ocupados = $null)

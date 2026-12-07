@@ -68,6 +68,14 @@ try {
         if ($sinBom) { throw "sin BOM: $($sinBom.Name -join ', ')" }
         $true
     }
+    Comprobar 'Enviar-Entrada manda comillas, $ y ñ por la entrada estándar sin perder nada' {
+        $texto = 'a "b" $c ' + [char]0x00F1 + '1'
+        $env:PYTHONUTF8 = '1'
+        $leido = Enviar-Entrada 'python' @('-c', 'import sys; print(sys.stdin.readline().rstrip(chr(10)).encode().hex())') $texto
+        $esperado = -join ([Text.Encoding]::UTF8.GetBytes($texto) | ForEach-Object { $_.ToString('x2') })
+        if ("$leido".Trim() -ne $esperado) { throw "llegó $leido" }
+        $global:OutputEncoding -isnot [Text.UTF8Encoding]  # y deja la codificación global como estaba
+    }
     Comprobar 'Esperar-Salud contra un puerto cerrado responde $false a tiempo' {
         $t = Measure-Command { $r = Esperar-Salud 'http://127.0.0.1:9/api/v1/salud' 2 }
         ($r -eq $false) -and ($t.TotalSeconds -lt 8)
