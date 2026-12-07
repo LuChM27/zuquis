@@ -11,7 +11,9 @@ import { api } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { hora, pesos } from '../../lib/formato'
 import type { MetodoPago, MovimientoCaja } from '../../lib/tipos'
+import { hoyIso } from '../../lib/unidades'
 import { FormAbrirCaja } from './AbrirCaja'
+import { ResumenDia } from './ResumenDia'
 import { TIPOS_MOVIMIENTO } from './textos'
 import { useCaja } from './usarCaja'
 
@@ -45,78 +47,81 @@ export function CajaHoy({ alCerrar }: { alCerrar: () => void }) {
   const sesion = caja.data.sesion
   const lista = [...(movimientos.data ?? [])].reverse()
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Tarjeta>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TituloTarjeta>Movimientos del turno</TituloTarjeta>
-          {puede('caja.movimientos') && (
-            <div className="flex flex-wrap gap-2">
-              <Boton variante="secundario" className="h-11 px-4 text-[15px]" onClick={() => setManual('entrada_manual')}>
-                <ArrowDownToLine aria-hidden className="size-[18px]" />
-                Entrada
-              </Boton>
-              <Boton variante="secundario" className="h-11 px-4 text-[15px]" onClick={() => setManual('salida_manual')}>
-                <ArrowUpFromLine aria-hidden className="size-[18px]" />
-                Salida
-              </Boton>
-            </div>
-          )}
-        </div>
-        <div className="mt-4">
-          {lista.length === 0 ? (
-            <Vacio>Todavía no hay movimientos: las ventas, gastos y pagos que salgan de la caja aparecen aquí.</Vacio>
-          ) : (
-            <Tabla
-              columnas={[
-                { texto: 'Hora' },
-                { texto: 'Movimiento' },
-                { texto: 'Método', ocultarMovil: true },
-                { texto: 'Valor', derecha: true },
-              ]}
-            >
-              {lista.map((m) => (
-                <tr key={m.id} className="border-b border-linea last:border-b-0">
-                  <Celda className="whitespace-nowrap text-cafe-medio">{hora(new Date(m.fecha))}</Celda>
-                  <Celda>
-                    <span className="block font-medium">{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}</span>
-                    {(m.motivo || m.usuario) && (
-                      <span className="block text-sm text-cafe-suave">{[m.motivo, m.usuario].filter(Boolean).join(' · ')}</span>
-                    )}
-                  </Celda>
-                  <Celda ocultarMovil>{m.metodo}</Celda>
-                  <Celda derecha className={unir('font-semibold whitespace-nowrap', m.monto < 0 && 'text-peligro-texto')}>
-                    {pesos(m.monto, { signo: true })}
-                  </Celda>
-                </tr>
-              ))}
-            </Tabla>
-          )}
-        </div>
-      </Tarjeta>
+    <>
+      {['ventas.crear', 'ventas.anular', 'reportes.ver'].some(puede) && <ResumenDia dia={hoyIso()} />}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Tarjeta>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TituloTarjeta>Movimientos del turno</TituloTarjeta>
+            {puede('caja.movimientos') && (
+              <div className="flex flex-wrap gap-2">
+                <Boton variante="secundario" className="h-11 px-4 text-[15px]" onClick={() => setManual('entrada_manual')}>
+                  <ArrowDownToLine aria-hidden className="size-[18px]" />
+                  Entrada
+                </Boton>
+                <Boton variante="secundario" className="h-11 px-4 text-[15px]" onClick={() => setManual('salida_manual')}>
+                  <ArrowUpFromLine aria-hidden className="size-[18px]" />
+                  Salida
+                </Boton>
+              </div>
+            )}
+          </div>
+          <div className="mt-4">
+            {lista.length === 0 ? (
+              <Vacio>Todavía no hay movimientos: las ventas, gastos y pagos que salgan de la caja aparecen aquí.</Vacio>
+            ) : (
+              <Tabla
+                columnas={[
+                  { texto: 'Hora' },
+                  { texto: 'Movimiento' },
+                  { texto: 'Método', ocultarMovil: true },
+                  { texto: 'Valor', derecha: true },
+                ]}
+              >
+                {lista.map((m) => (
+                  <tr key={m.id} className="border-b border-linea last:border-b-0">
+                    <Celda className="whitespace-nowrap text-cafe-medio">{hora(new Date(m.fecha))}</Celda>
+                    <Celda>
+                      <span className="block font-medium">{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}</span>
+                      {(m.motivo || m.usuario) && (
+                        <span className="block text-sm text-cafe-suave">{[m.motivo, m.usuario].filter(Boolean).join(' · ')}</span>
+                      )}
+                    </Celda>
+                    <Celda ocultarMovil>{m.metodo}</Celda>
+                    <Celda derecha className={unir('font-semibold whitespace-nowrap', m.monto < 0 && 'text-peligro-texto')}>
+                      {pesos(m.monto, { signo: true })}
+                    </Celda>
+                  </tr>
+                ))}
+              </Tabla>
+            )}
+          </div>
+        </Tarjeta>
 
-      <Tarjeta>
-        <TituloTarjeta>Debería haber ahora</TituloTarjeta>
-        <p className="mt-1 text-sm text-cafe-suave">
-          Abierta {hora(new Date(sesion.abierta_en))}
-          {sesion.responsable && ` por ${sesion.responsable}`} · base {pesos(sesion.base_inicial)}
-        </p>
-        <dl className="mt-4 grid gap-2.5">
-          {caja.data.esperado.map((e) => (
-            <div key={e.metodo_pago_id} className="flex items-baseline justify-between gap-3">
-              <dt>{e.metodo}</dt>
-              <dd className="font-semibold">{pesos(e.esperado)}</dd>
-            </div>
-          ))}
-        </dl>
-        {puede('caja.cerrar') && (
-          <Boton className="mt-5 w-full" onClick={alCerrar}>
-            Ir al cierre de caja
-          </Boton>
-        )}
-      </Tarjeta>
+        <Tarjeta>
+          <TituloTarjeta>Debería haber ahora</TituloTarjeta>
+          <p className="mt-1 text-sm text-cafe-suave">
+            Abierta {hora(new Date(sesion.abierta_en))}
+            {sesion.responsable && ` por ${sesion.responsable}`} · base {pesos(sesion.base_inicial)}
+          </p>
+          <dl className="mt-4 grid gap-2.5">
+            {caja.data.esperado.map((e) => (
+              <div key={e.metodo_pago_id} className="flex items-baseline justify-between gap-3">
+                <dt>{e.metodo}</dt>
+                <dd className="font-semibold">{pesos(e.esperado)}</dd>
+              </div>
+            ))}
+          </dl>
+          {puede('caja.cerrar') && (
+            <Boton className="mt-5 w-full" onClick={alCerrar}>
+              Ir al cierre de caja
+            </Boton>
+          )}
+        </Tarjeta>
 
-      <DialogoMovimiento tipo={manual} alCerrar={() => setManual(null)} />
-    </div>
+        <DialogoMovimiento tipo={manual} alCerrar={() => setManual(null)} />
+      </div>
+    </>
   )
 }
 
