@@ -51,3 +51,5 @@ backend/app/VERSION
 instalador/salida/
 instalador/descargas/
 instalador/Output/
+backend/build/
+.probar-instalacion.log
