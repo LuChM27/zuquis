@@ -75,7 +75,10 @@ export function Inventario() {
       alAjuste={() => setAccion({ tipo: 'ajuste', item: actual })}
       alEditarFicha={
         actual.tipo_item === 'insumo' && puede('insumos.gestionar')
-          ? () => setParams({ pestana: 'fichas', insumo: actual.item_id })
+          ? () => {
+              setHojaAbierta(false)
+              setParams({ pestana: 'fichas', insumo: actual.item_id })
+            }
           : undefined
       }
     />

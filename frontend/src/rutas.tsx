@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router'
 import { RequierePermiso } from './auth/RequierePermiso'
 import { AppLayout } from './layout/AppLayout'
 import { SECCIONES } from './layout/navegacion'
+import { SeccionMovida } from './layout/SeccionMovida'
 import { Caja } from './pages/caja/Caja'
 import { Carta } from './pages/carta/Carta'
 import { Clientes } from './pages/clientes/Clientes'
@@ -69,7 +70,9 @@ export const rutas: RouteObject[] = [
       ...SECCIONES.filter((s) => s.ruta !== '/').map((s) => ({
         path: s.ruta,
         element: (
-          <RequierePermiso permisos={s.permisos}>{PANTALLAS[s.ruta] ?? <SeccionPendiente />}</RequierePermiso>
+          <SeccionMovida ruta={s.ruta}>
+            <RequierePermiso permisos={s.permisos}>{PANTALLAS[s.ruta] ?? <SeccionPendiente />}</RequierePermiso>
+          </SeccionMovida>
         ),
       })),
       { path: '*', element: <NoEncontrada /> },

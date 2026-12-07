@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Aviso, Pildoras } from '../../components/formulario'
 import { Boton, Chip, EncabezadoPagina, Tarjeta } from '../../components/ui'
@@ -70,9 +70,6 @@ export function Encargos() {
 
   const contexto =
     seccion === 'semana' ? `${etiquetaSemana(lunes)} · ${contar(activos.length).toLowerCase()}` : 'Encargos por fecha de entrega'
-
-  // Domicilios y clientes salieron de Encargos en la reorganización del menú (05/12/2026).
-  if (pedida === 'domicilios' || pedida === 'clientes') return <Navigate replace to={`/${pedida}`} />
 
   return (
     <>

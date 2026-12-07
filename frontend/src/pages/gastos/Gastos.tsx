@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Buscador } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
@@ -30,9 +30,6 @@ export function Gastos() {
   const pedida = params.get('seccion')
   const seccion: Seccion =
     pedida === 'compuestos' ? pedida : categoriasVisibles && pedida === 'categorias' ? 'categorias' : 'gastos'
-
-  // Por pagar se unió con la de compras en una sola pantalla (05/12/2026).
-  if (pedida === 'por-pagar') return <Navigate replace to="/por-pagar" />
 
   return (
     <>

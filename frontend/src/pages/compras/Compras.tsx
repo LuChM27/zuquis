@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Pildoras } from '../../components/formulario'
 import { EncabezadoPagina } from '../../components/ui'
@@ -12,13 +12,6 @@ const SECCIONES: { valor: Seccion; texto: string; permisos: string[] }[] = [
   { valor: 'compras', texto: 'Compras', permisos: ['compras.crear'] },
 ]
 
-/** Secciones que salieron de Compras en la reorganización del menú (05/12/2026). */
-const MOVIDAS: Record<string, string> = {
-  'por-pagar': '/por-pagar',
-  proveedores: '/proveedores',
-  produccion: '/inventario?pestana=produccion',
-}
-
 /** Registrar compras y ver las registradas. Proveedores, por pagar y producción tienen su propio lugar. */
 export function Compras() {
   const { puede } = useSesion()
@@ -26,8 +19,6 @@ export function Compras() {
   const visibles = SECCIONES.filter((s) => s.permisos.some(puede))
   const actual = visibles.find((s) => s.valor === params.get('seccion')) ?? visibles[0]
   const compra = params.get('compra') ?? undefined
-  const movida = MOVIDAS[params.get('seccion') ?? '']
-  if (movida) return <Navigate replace to={movida} />
 
   return (
     <>

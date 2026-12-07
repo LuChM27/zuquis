@@ -216,4 +216,13 @@ describe('Inventario', () => {
     expect(screen.getByText('= 50 L')).toBeInTheDocument()
     expect(screen.getByText(/Cambiaste la unidad de g a ml/)).toBeInTheDocument()
   })
+
+  it('en el celular, Editar ficha cierra la hoja del detalle', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    montar()
+    await userEvent.click(await screen.findByText('Leche entera'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }))
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Leche entera')
+    expect(screen.queryByRole('button', { name: 'Editar ficha' })).not.toBeInTheDocument()
+  })
 })

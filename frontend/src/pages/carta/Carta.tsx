@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Pildoras } from '../../components/formulario'
 import { EncabezadoPagina } from '../../components/ui'
@@ -20,8 +20,6 @@ export function Carta() {
   const [params, setParams] = useSearchParams()
   const visibles = SECCIONES.filter((s) => s.permisos.some(puede))
   const actual = visibles.find((s) => s.valor === params.get('seccion')) ?? visibles[0]
-  // Los insumos se crean y editan en Inventario desde el 05/12/2026.
-  if (params.get('seccion') === 'insumos') return <Navigate replace to="/inventario?pestana=fichas" />
 
   return (
     <>
