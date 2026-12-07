@@ -96,6 +96,16 @@ incluidas), con columna o etiqueta de origen ("Compra" / "Gasto"), vencimiento y
 persona ve solo el origen que su permiso permite. Pagar abre el mismo diálogo que hoy en cada
 módulo. El backend puede seguir con sus dos consultas; la pantalla las junta.
 
+*Hecho en la Entrega 1:* una pantalla con el total de lo que se debe y dos partes ("Compras a
+proveedores" y "Cuotas de gastos"), cada una con su permiso. La lista única con columna de
+origen y filtro por origen llega en la Entrega 2, junto con los filtros.
+
+**Insumos en Inventario (hecho en la Entrega 1).** Inventario tiene las pestañas Insumos,
+Productos en vitrina, Movimientos, Producción y "Fichas de insumos" (crear, editar,
+presentaciones e inactivos, como estaba en Carta), cada una con su permiso; las pestañas
+quedaron encima de la lista, como en las demás secciones. Desde el detalle de un insumo,
+"Editar ficha" abre su ficha.
+
 **Alto contraste.** Es un ajuste del navegador de cada equipo (`lib/contraste`), no del
 negocio, así que va en la tarjeta de usuario: cualquiera que use el equipo lo cambia. (El
 usuario eligió primero "Configuración" y luego aceptó esta recomendación, que conserva el
