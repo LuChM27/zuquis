@@ -88,7 +88,7 @@ Inventario que hoy van a `/compras?seccion=produccion`) se actualizan.
 | 6 | Carta › Insumos (crear/editar) e Inventario › Insumos (existencias) | **Inventario** es el único lugar de insumos: crear, editar, presentaciones y existencias. Carta queda con Productos y recetas, Categorías y Adiciones. |
 | 7 | Encargos › Domicilios de hoy y Clientes | Entradas propias en Atender. Encargos queda con Semana y Mes. |
 | 8 | Configuración: 7 pestañas | 3 grupos: **Personas y permisos** (Usuarios, Roles), **Negocio y sedes** (Negocio, Sedes, Métodos de pago), **Equipos** (Impresora, Celulares). |
-| 9 | Tarjeta de usuario › ícono QR | Solo en Configuración › Equipos › Celulares. |
+| 9 | Tarjeta de usuario › ícono QR | Solo en Configuración › Equipos › Celulares. Quien abre la caja (`caja.abrir`), que lo usaba desde la tarjeta, entra a Equipos y solo ve Celulares (regla del usuario, 07/12/2026: si alguien necesita algo sin el permiso de la sección, entra a esa sección solo para esa parte). |
 | 10 | Inventario › botón "Registrar compra" | Se deja (atajo a Compras). |
 
 **Por pagar unificada.** Una lista con las deudas de compras y las de gastos (cuotas

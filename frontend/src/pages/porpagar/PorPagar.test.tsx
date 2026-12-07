@@ -47,14 +47,14 @@ afterEach(() => vi.unstubAllGlobals())
 describe('Por pagar', () => {
   it('el administrador ve el total de las dos y ambas partes', async () => {
     montar(['compras.crear', 'gastos.crear'])
-    expect(await screen.findByText(parrafo('Se deben $150.000 en total.'))).toBeInTheDocument()
+    expect(await screen.findByText(parrafo('Se deben $100.000 a proveedores y $50.000 en cuotas vencidas o de los próximos 30 días.'))).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Compras a proveedores' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Cuotas de gastos' })).toBeInTheDocument()
   })
 
   it('el cajero solo ve las cuotas y no pide las deudas de compras', async () => {
     montar(['gastos.crear_caja'])
-    expect(await screen.findByText(parrafo('Se deben $50.000 en total.'))).toBeInTheDocument()
+    expect(await screen.findByText(parrafo('Se deben $50.000 en cuotas vencidas o de los próximos 30 días.'))).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Compras a proveedores' })).not.toBeInTheDocument()
     expect(urls.some((u) => u.startsWith('/api/v1/compras'))).toBe(false)
   })

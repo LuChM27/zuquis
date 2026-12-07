@@ -28,17 +28,30 @@ export function PorPagar() {
     enabled: veGastos,
   })
   const listo = (!veCompras || compras.isSuccess) && (!veGastos || cuotas.isSuccess)
-  const total =
-    (compras.data ?? []).reduce((s, c) => s + c.saldo, 0) + (cuotas.data ?? []).reduce((s, c) => s + c.pendiente, 0)
+  const aProveedores = (compras.data ?? []).reduce((s, c) => s + c.saldo, 0)
+  // El servidor solo trae las cuotas vencidas y las de los próximos 30 días: se dice así.
+  const enCuotas = (cuotas.data ?? []).reduce((s, c) => s + c.pendiente, 0)
+  const partes = [
+    aProveedores > 0 && { valor: aProveedores, texto: ' a proveedores' },
+    enCuotas > 0 && { valor: enCuotas, texto: ' en cuotas vencidas o de los próximos 30 días' },
+  ].filter((p) => p !== false)
 
   return (
     <>
       <EncabezadoPagina contexto="Lo que se le debe a proveedores y las cuotas de gastos" titulo="Por pagar" />
       {listo && (
         <p className="mb-5 text-lg text-cafe-medio">
-          {total > 0 ? (
+          {partes.length > 0 ? (
             <>
-              Se deben <strong className="text-cafe">{pesos(total)}</strong> en total.
+              Se deben{' '}
+              {partes.map((p, i) => (
+                <span key={p.texto}>
+                  {i > 0 && ' y '}
+                  <strong className="text-cafe">{pesos(p.valor)}</strong>
+                  {p.texto}
+                </span>
+              ))}
+              .
             </>
           ) : (
             'No hay nada por pagar.'

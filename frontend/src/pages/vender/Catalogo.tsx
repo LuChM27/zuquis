@@ -21,7 +21,6 @@ export function Catalogo({
   alElegirCategoria,
   enCarrito,
   alAgregar,
-  acciones,
 }: {
   categorias: Categoria[]
   productos: Producto[]
@@ -32,7 +31,6 @@ export function Catalogo({
   /** Unidades de cada producto en el carrito (contador de la tarjeta en celular). */
   enCarrito: Map<string, number>
   alAgregar: (p: Producto) => void
-  acciones?: React.ReactNode
 }) {
   const indice = useMemo(() => new Map(categorias.map((c, i) => [c.id, i])), [categorias])
   const iconos = useMemo(() => new Map(categorias.map((c) => [c.id, c.icono])), [categorias])
@@ -58,7 +56,6 @@ export function Catalogo({
               className="min-w-0 flex-1 bg-transparent text-[17px] placeholder:text-cafe-suave/80 focus:outline-none"
             />
           </label>
-          {acciones}
         </div>
       </div>
 
