@@ -77,7 +77,7 @@ export function Inventario() {
               <Boton
                 variante="secundario"
                 className="max-sm:px-3 max-sm:text-[15px]"
-                onClick={() => navegar('/compras?seccion=produccion')}
+                onClick={() => setParams({ pestana: 'produccion' })}
               >
                 Registrar producción
               </Boton>

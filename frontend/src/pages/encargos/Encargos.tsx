@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Aviso, Pildoras } from '../../components/formulario'
 import { Boton, Chip, EncabezadoPagina, Tarjeta } from '../../components/ui'
@@ -10,8 +10,6 @@ import { unir } from '../../lib/clases'
 import { hora, pesos } from '../../lib/formato'
 import type { ConteoDia, Encargo, Pagina } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
-import { Clientes } from '../clientes/Clientes'
-import { Domicilios } from '../domicilios/Domicilios'
 import { DetalleEncargo } from './DetalleEncargo'
 import { ESTADOS_ENCARGO } from './estados'
 import { DialogoEncargo } from './FormEncargo'
@@ -30,11 +28,11 @@ import {
   tituloMes,
 } from './fechas'
 
-type Seccion = 'semana' | 'mes' | 'domicilios' | 'clientes'
+type Seccion = 'semana' | 'mes'
 
 const contar = (n: number) => (n === 0 ? 'Sin encargos' : n === 1 ? '1 encargo' : `${n} encargos`)
 
-/** Encargos y abonos (mockup "Encargos y abonos", RF-34 a RF-39), domicilios del día y clientes. */
+/** Encargos y abonos (mockup "Encargos y abonos", RF-34 a RF-39). Domicilios y clientes tienen su propia sección. */
 export function Encargos() {
   const { puede } = useSesion()
   const [params, setParams] = useSearchParams()
@@ -42,7 +40,8 @@ export function Encargos() {
   const dia = params.get('dia') ?? hoy
   const lunes = lunesDe(dia)
   const elegido = params.get('encargo')
-  const seccion = (params.get('seccion') as Seccion) || 'semana'
+  const pedida = params.get('seccion')
+  const seccion: Seccion = pedida === 'mes' ? 'mes' : 'semana'
   const [formulario, setFormulario] = useState<'nuevo' | Encargo | null>(null)
 
   const fijar = (cambios: Record<string, string | null>) => {
@@ -70,7 +69,10 @@ export function Encargos() {
   const encargo = (semana.data?.items ?? []).find((e) => e.id === elegido) ?? delDia.find((e) => e.estado !== 'cancelado' && e.estado !== 'entregado') ?? delDia[0]
 
   const contexto =
-    seccion === 'semana' ? `${etiquetaSemana(lunes)} · ${contar(activos.length).toLowerCase()}` : seccion === 'mes' ? 'Encargos por fecha de entrega' : seccion === 'domicilios' ? 'Lo que sale a domicilio hoy' : 'Quién encarga y qué ha comprado'
+    seccion === 'semana' ? `${etiquetaSemana(lunes)} · ${contar(activos.length).toLowerCase()}` : 'Encargos por fecha de entrega'
+
+  // Domicilios y clientes salieron de Encargos en la reorganización del menú (05/12/2026).
+  if (pedida === 'domicilios' || pedida === 'clientes') return <Navigate replace to={`/${pedida}`} />
 
   return (
     <>
@@ -91,8 +93,6 @@ export function Encargos() {
           opciones={[
             { valor: 'semana', texto: 'Semana' },
             { valor: 'mes', texto: 'Mes' },
-            { valor: 'domicilios', texto: 'Domicilios de hoy' },
-            { valor: 'clientes', texto: 'Clientes' },
           ]}
           valor={seccion}
           alCambiar={(v) => fijar({ seccion: v === 'semana' ? null : v, encargo: null })}
@@ -205,8 +205,6 @@ export function Encargos() {
       )}
 
       {seccion === 'mes' && <Mes alElegirDia={(d) => fijar({ seccion: null, dia: d, encargo: null })} hoy={hoy} />}
-      {seccion === 'domicilios' && <Domicilios />}
-      {seccion === 'clientes' && <Clientes />}
 
       <DialogoEncargo
         abierto={formulario !== null}

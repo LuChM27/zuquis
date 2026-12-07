@@ -103,7 +103,8 @@ describe('Carta', () => {
     expect(await screen.findByLabelText('Precio de venta')).toHaveValue('4.500')
     expect(screen.getByRole('tab', { name: 'Precios' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Categorías' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Insumos' })).toBeInTheDocument()
+    // Los insumos se gestionan en Inventario desde el 05/12/2026.
+    expect(screen.queryByRole('tab', { name: 'Insumos' })).not.toBeInTheDocument()
   })
 
   it('producción ve la receta y la puede editar, pero no el precio', async () => {
@@ -140,16 +141,6 @@ describe('Carta', () => {
     expect(within(costo).getByText('$1.500 · 25 %')).toBeInTheDocument()
     expect(within(costo).getByText(/por debajo del 30 % configurado/)).toBeInTheDocument()
     expect(await screen.findByText(/Versión 1 ·/)).toBeInTheDocument()
-  })
-
-  it('al cambiar la unidad del insumo, las presentaciones hablan de la nueva unidad', async () => {
-    montar(['insumos.gestionar'])
-    expect(await screen.findByText('= 50 kg')).toBeInTheDocument()
-    expect(screen.getByLabelText('Trae (g)')).toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByLabelText('Unidad base'), 'ml')
-    expect(screen.getByLabelText('Trae (ml)')).toBeInTheDocument()
-    expect(screen.getByText('= 50 L')).toBeInTheDocument()
-    expect(screen.getByText(/Cambiaste la unidad de g a ml/)).toBeInTheDocument()
   })
 
   it('el insumo de la receta se busca escribiendo', async () => {
