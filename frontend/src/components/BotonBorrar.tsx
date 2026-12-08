@@ -133,8 +133,8 @@ function DialogoBorrar({
       {datos?.en_uso && (
         <div className="grid gap-4">
           <p>
-            «{datos.nombre}» se usa en {lista(datos.usos)}. Te recomendamos desactivarlo: deja de salir en las listas y la historia queda
-            intacta.
+            «{datos.nombre}» se usa en {lista(datos.usos)}. Te recomendamos desactivarlo
+            {alDesactivar ? '' : ' con su interruptor en el formulario'}: deja de salir en las listas y la historia queda intacta.
           </p>
           <div className="flex flex-wrap gap-2">
             {alDesactivar && (
