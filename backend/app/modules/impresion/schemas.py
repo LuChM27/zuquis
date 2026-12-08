@@ -15,6 +15,8 @@ class Impresora(BaseModel):
     imprimir_al_cobrar: bool = False
     # Tabla de caracteres ESC/POS para PC858 (tildes y ñ); 19 en la mayoría de modelos Epson.
     tabla_caracteres: int = Field(19, ge=0, le=255)
+    # Apagado para impresoras sin cuchilla: en vez de cortar, avanza el papel para arrancarlo.
+    cortar_papel: bool = True
 
 
 class TrabajoCrear(BaseModel):

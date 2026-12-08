@@ -7,6 +7,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, String, 
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.modelo import Base, Operativo
+from app.shared.fechas import ahora
 
 ESTADOS = ("pendiente", "imprimiendo", "impreso", "fallido")
 TIPOS = ("comprobante", "cierre", "prueba", "comanda", "orden_encargo")
@@ -33,6 +34,10 @@ class TrabajoImpresion(Base, Operativo):
         Index("ix_trabajos_impresion_cola", "sede_id", "estado", "disponible_desde"),
     )
 
+    # La cola sale en orden de creado_en. now() de Postgres es la hora de inicio de la
+    # transacción: dos trabajos de la misma transacción empatarían y saldrían en cualquier
+    # orden. La hora se toma al insertar cada uno.
+    creado_en: Mapped[datetime] = mapped_column(server_default=func.now(), default=ahora)
     tipo: Mapped[str] = mapped_column(String(20))
     referencia_id: Mapped[uuid.UUID | None]
     contenido: Mapped[bytes] = mapped_column(LargeBinary)
