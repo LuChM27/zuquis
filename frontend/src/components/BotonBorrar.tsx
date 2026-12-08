@@ -95,6 +95,12 @@ function DialogoBorrar({
       await api(`/borrado/${tipo}/${id}?modo=${modo}`, { method: 'DELETE' })
       avisar(modo === 'definitivo' ? `«${nombre}» se borró.` : `«${nombre}» se borró; el historial lo conserva.`)
     } catch (e) {
+      // Apareció un uso que el aviso no mostraba: se vuelve a revisar y se ofrece mantener el historial.
+      if (e instanceof ErrorApi && e.codigo === 'EN_USO') {
+        await impacto.refetch()
+        setOcupado(false)
+        return
+      }
       // Ya borrado (otro clic u otra persona): se trata como hecho.
       if (!(e instanceof ErrorApi && e.estado === 404)) {
         setError(e instanceof Error ? e.message : 'No se pudo borrar.')

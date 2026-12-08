@@ -73,3 +73,38 @@ describe('Borrar un registro', () => {
     expect(await screen.findByText('Este registro ya no existe.')).toBeInTheDocument()
   })
 })
+
+it('si al borrar aparece un uso, el aviso se actualiza y ofrece mantener el historial', async () => {
+  let consultas = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/impacto')) {
+        consultas += 1
+        const en_uso = consultas > 1
+        return new Response(JSON.stringify({ nombre: 'Ana', usos: en_uso ? [{ etiqueta: 'acciones registradas', cantidad: 3 }] : [], en_uso }), { status: 200 })
+      }
+      if (init?.method === 'DELETE') return new Response(JSON.stringify({ codigo: 'EN_USO', mensaje: 'Ana se usa' }), { status: 409 })
+      return new Response('{}', { status: 200 })
+    }),
+  )
+  const sesion: Sesion = {
+    estado: { tipo: 'autenticado', yo: { usuario: { id: 'u1', nombre: 'Ana', email: 'a@z.local' }, sede: SEDE, sedes: [SEDE], roles: [], permisos: ['registros.borrar'] } },
+    iniciar: async () => {},
+    cerrar: async () => {},
+    adoptar: async () => {},
+    puede: () => true,
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ContextoSesion.Provider value={sesion}>
+        <ProveedorAvisos>
+          <BotonBorrar tipo="usuarios" id="u2" nombre="Ana" alBorrado={() => {}} />
+        </ProveedorAvisos>
+      </ContextoSesion.Provider>
+    </QueryClientProvider>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Borrar «Ana»' }))
+  expect(await screen.findByRole('button', { name: 'Borrar y mantener el historial' })).toBeInTheDocument()
+})

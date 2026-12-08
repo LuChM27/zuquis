@@ -24,6 +24,7 @@ from app.modules.configuracion.models import MetodoPago, Sede
 from app.modules.domicilios.models import Domiciliario
 from app.modules.gastos.models import CategoriaGasto
 from app.modules.inventario.models import Insumo, Lote, MovimientoInventario
+from app.modules.usuarios.service import verificar_queda_administrador
 from app.shared.errores import Conflicto, ErrorNegocio
 from app.shared.fechas import ahora
 
@@ -79,6 +80,7 @@ ETIQUETAS = {
     "caja_movimientos": "movimientos de caja",
     "movimientos_inventario": "movimientos de inventario",
     "lotes": "lotes",
+    "auditoria": "acciones registradas",
 }
 
 
@@ -104,7 +106,7 @@ def usos(db: Session, tipo: Tipo, id_: uuid.UUID) -> list[dict]:
     tabla_propia = tipo.modelo.__tablename__
     cuentas: dict[str, int] = {}
     for tabla in Base.metadata.tables.values():
-        if tabla.name in tipo.propias or tabla.name == "auditoria":
+        if tabla.name in tipo.propias:
             continue
         for fk in tabla.foreign_keys:
             if fk.column.table.name == tabla_propia and tabla.name != tabla_propia:
@@ -132,7 +134,19 @@ def _no_se_puede(mensaje: str) -> Conflicto:
     return Conflicto("NO_SE_PUEDE_BORRAR", mensaje)
 
 
+PERMISO_EXTRA = {
+    "usuarios": "usuarios.gestionar",
+    "sedes": "config.editar",
+    "metodos-pago": "config.editar",
+}
+
+
 def _reglas(db: Session, ctx: Contexto, nombre: str, obj) -> None:
+    extra = PERMISO_EXTRA.get(nombre)
+    if extra and extra not in ctx.permisos:
+        raise ErrorNegocio(
+            "SIN_PERMISO", "Para borrar esto también necesitas poder administrarlo.", status=403
+        )
     if nombre == "usuarios" and obj.id == ctx.usuario_id:
         raise _no_se_puede("No puedes borrar tu propio usuario.")
     if nombre == "sedes" and obj.id == ctx.sede_id:
@@ -169,6 +183,14 @@ def borrar(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str) -
     if modo == "mantener":
         obj.borrado_en = ahora()
         setattr(obj, tipo.campo_activo, False)
+        # Libera el nombre (y el correo): se puede crear otro igual; la historia lo muestra marcado.
+        marca = f" (borrado {str(obj.id)[:4]})"
+        largo = type(obj).nombre.property.columns[0].type.length or 120
+        obj.nombre = obj.nombre[: largo - len(marca)] + marca
+        if nombre == "usuarios":
+            obj.email = f"borrado-{obj.id}@zuquis.invalid"
+            db.flush()
+            verificar_queda_administrador(db)
         auditar(
             db,
             ctx,

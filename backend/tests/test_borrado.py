@@ -80,3 +80,38 @@ def test_borrado_queda_en_auditoria(cliente, admin):
         "items"
     ]
     assert any(e["accion"] == "borrar" for e in eventos)
+
+
+def test_un_oculto_no_ocupa_su_nombre(cliente, admin):
+    i = insumo(cliente, admin, "Harina vieja")
+    assert borrar(cliente, admin, "insumos", i["id"], "mantener").status_code == 204
+    r = cliente.post(
+        f"{API}/insumos", headers=admin, json={"nombre": "Harina vieja", "unidad_base": "g"}
+    )
+    assert r.status_code == 201, r.text
+
+
+def test_un_usuario_que_ya_entro_cuenta_como_usado(cliente, admin, crear_usuario, login):
+    u = crear_usuario("cajero")
+    login(u)
+    datos = impacto(cliente, admin, "usuarios", str(u.id)).json()
+    assert datos["en_uso"] is True
+
+
+def test_borrar_usuarios_y_sedes_pide_sus_permisos(cliente, admin, crear_usuario, db):
+    from types import SimpleNamespace
+
+    from app.modules.borrado import service
+    from app.shared.errores import ErrorNegocio
+    from tests.conftest import SEDE_PRINCIPAL
+
+    otro = crear_usuario("cajero")
+    solo_borra = SimpleNamespace(
+        usuario_id=None, sede_id=SEDE_PRINCIPAL, permisos={"registros.borrar"}
+    )
+    try:
+        service.borrar(db, solo_borra, "usuarios", otro.id, "mantener")
+    except ErrorNegocio as e:
+        assert e.codigo == "SIN_PERMISO"
+    else:
+        raise AssertionError("debió pedir usuarios.gestionar")
