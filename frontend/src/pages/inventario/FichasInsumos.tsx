@@ -1,14 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { FiltroLista } from '../../components/Buscador'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Selector, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { api } from '../../lib/api'
-import { coincide } from '../../lib/buscar'
 import { dec } from '../../lib/decimal'
 import type { Insumo, Presentacion } from '../../lib/tipos'
 import { cantidadLegible } from '../../lib/unidades'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { mensajeDeError, useSeleccion } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { leerCantidad } from './comun'
@@ -22,21 +22,41 @@ export function FichasInsumos({ inicial }: { inicial?: string }) {
     queryFn: () => api<Insumo[]>('/insumos?incluir_inactivos=true'),
   })
   const { sel, version, elegir, fijar } = useSeleccion(inicial)
-  const [busqueda, setBusqueda] = useState('')
   const todos = insumos.data ?? []
-  const lista = todos.filter((i) => coincide(i.nombre, busqueda))
-  const actual = sel === 'nuevo' ? null : (lista.find((i) => i.id === sel) ?? lista[0] ?? null)
+  const estado = useVistaLista('fichas', { filtros: { estado: 'activos' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (i) => i.nombre,
+    filtros: { estado: (i, v) => v === 'todos' || i.activo === (v === 'activos') },
+    columnas: [{ campo: 'nombre', valor: (i) => i.nombre }, { campo: 'minimo', valor: (i) => Number(i.stock_minimo) }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((i) => i.id === sel) ?? lista[0] ?? null)
   const modo = sel === 'nuevo' || (!actual && insumos.isSuccess && todos.length === 0) ? 'nuevo' : actual
 
   return (
     <ListaDetalle
       lista={
         <TarjetaLista titulo="Insumos" nuevo="Nuevo insumo" alNuevo={() => elegir('nuevo')}>
-          {todos.length > 0 && <FiltroLista etiqueta="Buscar insumo" valor={busqueda} alCambiar={setBusqueda} className="mb-4 max-w-sm" />}
+          {todos.length > 0 && (
+            <BarraLista
+              etiqueta="Buscar insumo"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
+            />
+          )}
           {insumos.isError && <Aviso>No pudimos cargar los insumos. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {insumos.isSuccess && lista.length === 0 && <Vacio>{todos.length ? 'Ningún insumo coincide.' : 'Todavía no hay insumos.'}</Vacio>}
+          {insumos.isSuccess && todos.length === 0 && <Vacio>Todavía no hay insumos.</Vacio>}
           {lista.length > 0 && (
-            <Tabla columnas={[{ texto: 'Insumo' }, { texto: 'Se compra en', ocultarMovil: true }, { texto: 'Mínimo', derecha: true }, { texto: 'Estado' }]}>
+            <Tabla columnas={[{ texto: 'Insumo', orden: 'nombre' }, { texto: 'Se compra en', ocultarMovil: true }, { texto: 'Mínimo', derecha: true, orden: 'minimo' }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((i) => (
                 <FilaTabla key={i.id} seleccionada={modo !== 'nuevo' && actual?.id === i.id} alElegir={() => elegir(i.id)}>
                   <Celda className="font-semibold">{i.nombre}</Celda>
@@ -49,6 +69,7 @@ export function FichasInsumos({ inicial }: { inicial?: string }) {
               ))}
             </Tabla>
           )}
+          <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="insumos" />
         </TarjetaLista>
       }
       detalle={

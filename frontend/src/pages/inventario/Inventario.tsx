@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
-import { FiltroLista } from '../../components/Buscador'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Dialogo } from '../../components/Dialogo'
-import { coincide } from '../../lib/buscar'
-import { Aviso, ListaDetalle, PanelDetalle, Pildoras } from '../../components/formulario'
+import { Aviso, ListaDetalle, PanelDetalle, Pildoras, Vacio } from '../../components/formulario'
 import { Boton, EncabezadoPagina, Tarjeta } from '../../components/ui'
 import { api } from '../../lib/api'
 import type { ResumenInventario, StockItem } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { resumenItem, useEsCelular } from './comun'
 import { Detalle } from './Detalle'
 import { FichasInsumos } from './FichasInsumos'
@@ -45,7 +45,8 @@ export function Inventario() {
   const [elegido, setElegido] = useState<string>()
   const [hojaAbierta, setHojaAbierta] = useState(false)
   const [accion, setAccion] = useState<Accion>(null)
-  const [busqueda, setBusqueda] = useState('')
+  // Una sola vista para insumos y productos en vitrina: la búsqueda y el filtro siguen al cambiar de pestaña.
+  const vistaStock = useVistaLista('existencias', { filtros: { estado: 'todos' } })
   const hoy = hoyIso()
 
   const stock = useQuery({ queryKey: ['inventario', 'stock'], queryFn: () => api<StockItem[]>('/inventario/stock'), enabled: veStock })
@@ -57,7 +58,16 @@ export function Inventario() {
   const todos = stock.data ?? []
   const insumos = todos.filter((s) => s.tipo_item === 'insumo')
   const productos = todos.filter((s) => s.tipo_item === 'producto')
-  const lista = (pestana === 'productos' ? productos : insumos).filter((s) => coincide(s.nombre, busqueda))
+  const deLaPestana = pestana === 'productos' ? productos : insumos
+  const lista = filtrarOrdenar(deLaPestana, vistaStock.vista, {
+    texto: (s) => s.nombre,
+    filtros: { estado: (s, v) => v === 'todos' || s.estado === v },
+    columnas: [
+      { campo: 'nombre', valor: (s) => s.nombre },
+      { campo: 'hay', valor: (s) => Number(s.cantidad) },
+      { campo: 'vence', valor: (s) => s.proximo_vencimiento },
+    ],
+  })
   // En escritorio siempre hay uno en el panel: el elegido o el primero de la lista.
   const actual = lista.find((s) => s.item_id === elegido) ?? (celular ? undefined : lista[0])
 
@@ -147,11 +157,21 @@ export function Inventario() {
             <Tarjeta className="min-w-0 px-[34px] pt-[34px] pb-6 max-lg:p-5">
               {stock.isError && <Aviso>No pudimos cargar el inventario. Recarga la página para intentarlo de nuevo.</Aviso>}
               {pestana !== 'movimientos' && (
-                <FiltroLista
+                <BarraLista
                   etiqueta={pestana === 'productos' ? 'Buscar producto' : 'Buscar insumo'}
-                  valor={busqueda}
-                  alCambiar={setBusqueda}
-                  className="mb-4 max-w-sm"
+                  estado={vistaStock}
+                  filtros={[
+                    {
+                      grupo: 'estado',
+                      etiqueta: 'Estado',
+                      opciones: [
+                        { valor: 'todos', texto: 'Todos' },
+                        { valor: 'bajo_minimo', texto: 'Bajo el mínimo' },
+                        { valor: 'por_vencer', texto: 'Por vencer' },
+                        { valor: 'vencido', texto: 'Vencidos' },
+                      ],
+                    },
+                  ]}
                 />
               )}
               {pestana === 'movimientos' ? (
@@ -165,8 +185,16 @@ export function Inventario() {
                     alElegir={elegir}
                     hoy={hoy}
                     celular={celular}
+                    orden={vistaStock.vista.orden}
+                    alOrdenar={vistaStock.ordenar}
                   />
                 )
+              )}
+              {pestana !== 'movimientos' && stock.isSuccess && deLaPestana.length === 0 && (
+                <Vacio>{pestana === 'productos' ? 'No hay productos en vitrina.' : 'Todavía no hay insumos. Créalos en Fichas de insumos.'}</Vacio>
+              )}
+              {pestana !== 'movimientos' && stock.isSuccess && (
+                <PieLista mostrados={lista.length} total={deLaPestana.length} estado={vistaStock} nombre={pestana === 'productos' ? 'productos' : 'insumos'} />
               )}
             </Tarjeta>
           }

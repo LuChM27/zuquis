@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useSesion } from '../../auth/contexto'
-import { CasillasConBusqueda, FiltroLista } from '../../components/Buscador'
+import { BarraLista, PieLista } from '../../components/BarraLista'
+import { CasillasConBusqueda } from '../../components/Buscador'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { api } from '../../lib/api'
-import { coincide } from '../../lib/buscar'
 import type { Insumo, Proveedor } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { useGuardar, useSeleccion, vacioANulo } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 
@@ -18,10 +19,14 @@ export function Proveedores() {
     queryFn: () => api<Proveedor[]>('/proveedores?incluir_inactivos=true'),
   })
   const { sel, version, elegir, fijar } = useSeleccion()
-  const [busqueda, setBusqueda] = useState('')
   const todos = proveedores.data ?? []
-  const lista = todos.filter((p) => coincide(`${p.nombre} ${p.insumos.map((i) => i.nombre).join(' ')}`, busqueda))
-  const actual = sel === 'nuevo' ? null : (lista.find((p) => p.id === sel) ?? lista[0] ?? null)
+  const estado = useVistaLista('proveedores', { filtros: { estado: 'activos' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (p) => `${p.nombre} ${p.telefono ?? ''} ${p.nit_o_cedula ?? ''} ${p.insumos.map((i) => i.nombre).join(' ')}`,
+    filtros: { estado: (p, v) => v === 'todos' || p.activo === (v === 'activos') },
+    columnas: [{ campo: 'nombre', valor: (p) => p.nombre }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((p) => p.id === sel) ?? lista[0] ?? null)
   const modo = editor && (sel === 'nuevo' || (!actual && proveedores.isSuccess && todos.length === 0)) ? 'nuevo' : actual
 
   return (
@@ -29,12 +34,26 @@ export function Proveedores() {
       lista={
         <TarjetaLista titulo="Proveedores" nuevo={editor ? 'Nuevo proveedor' : undefined} alNuevo={() => elegir('nuevo')}>
           {todos.length > 0 && (
-            <FiltroLista etiqueta="Buscar proveedor o insumo" valor={busqueda} alCambiar={setBusqueda} className="mb-4 max-w-sm" />
+            <BarraLista
+              etiqueta="Buscar proveedor o insumo"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
+            />
           )}
           {proveedores.isError && <Aviso>No pudimos cargar los proveedores. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {proveedores.isSuccess && lista.length === 0 && <Vacio>{todos.length ? 'Ningún proveedor coincide.' : 'Todavía no hay proveedores.'}</Vacio>}
+          {proveedores.isSuccess && todos.length === 0 && <Vacio>Todavía no hay proveedores.</Vacio>}
           {lista.length > 0 && (
-            <Tabla columnas={[{ texto: 'Proveedor' }, { texto: 'Suministra', ocultarMovil: true }, { texto: 'Estado' }]}>
+            <Tabla columnas={[{ texto: 'Proveedor', orden: 'nombre' }, { texto: 'Suministra', ocultarMovil: true }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((p) => (
                 <FilaTabla key={p.id} seleccionada={modo !== 'nuevo' && actual?.id === p.id} alElegir={() => elegir(p.id)}>
                   <Celda>
@@ -49,6 +68,7 @@ export function Proveedores() {
               ))}
             </Tabla>
           )}
+          <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="proveedores" />
         </TarjetaLista>
       }
       detalle={

@@ -5,9 +5,11 @@ import { CasillasConBusqueda } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Pildoras, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import { pesos } from '../../lib/formato'
 import type { Adicion, Producto } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { mensajeDeError, useSeleccion } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { EditorReceta } from './EditorReceta'
@@ -21,8 +23,14 @@ export function Adiciones() {
   })
   const productos = useQuery({ queryKey: ['productos', 'todos'], queryFn: () => api<Producto[]>('/productos?incluir_inactivos=true') })
   const { sel, version, elegir, fijar } = useSeleccion()
-  const lista = adiciones.data ?? []
-  const actual = sel === 'nuevo' ? null : (lista.find((a) => a.id === sel) ?? lista[0] ?? null)
+  const todos = adiciones.data ?? []
+  const estado = useVistaLista('adiciones', { filtros: { estado: 'activas' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (a) => a.nombre,
+    filtros: { estado: (a, v) => v === 'todas' || a.activo === (v === 'activas') },
+    columnas: [{ campo: 'nombre', valor: (a) => a.nombre }, { campo: 'precio', valor: (a) => a.precio }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((a) => a.id === sel) ?? lista[0] ?? null)
   const modo = editor && (sel === 'nuevo' || (!actual && adiciones.isSuccess)) ? 'nuevo' : actual
   const usos = (id: string) => (productos.data ?? []).filter((p) => p.modificadores.some((m) => m.id === id))
 
@@ -31,9 +39,26 @@ export function Adiciones() {
       lista={
         <TarjetaLista titulo="Adiciones" nuevo={editor ? 'Nueva adición' : undefined} alNuevo={() => elegir('nuevo')}>
           {adiciones.isError && <Aviso>No pudimos cargar las adiciones. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {adiciones.isSuccess && lista.length === 0 && <Vacio>Todavía no hay adiciones, como queso extra o bola de helado.</Vacio>}
+          {adiciones.isSuccess && todos.length === 0 && <Vacio>Todavía no hay adiciones, como queso extra o bola de helado.</Vacio>}
+          {todos.length > 0 && (
+            <BarraLista
+              etiqueta="Buscar adición"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activas', texto: 'Activas' },
+                    { valor: 'inactivas', texto: 'Inactivas' },
+                    { valor: 'todas', texto: 'Todas' },
+                  ],
+                },
+              ]}
+            />
+          )}
           {lista.length > 0 && (
-            <Tabla columnas={[{ texto: 'Adición' }, { texto: 'Se ofrece en', ocultarMovil: true }, { texto: 'Precio', derecha: true }, { texto: 'Estado' }]}>
+            <Tabla columnas={[{ texto: 'Adición', orden: 'nombre' }, { texto: 'Se ofrece en', ocultarMovil: true }, { texto: 'Precio', derecha: true, orden: 'precio' }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((a) => (
                 <FilaTabla key={a.id} seleccionada={modo !== 'nuevo' && actual?.id === a.id} alElegir={() => elegir(a.id)}>
                   <Celda className="font-semibold">{a.nombre}</Celda>
@@ -51,6 +76,7 @@ export function Adiciones() {
               ))}
             </Tabla>
           )}
+          <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="adiciones" />
         </TarjetaLista>
       }
       detalle={
