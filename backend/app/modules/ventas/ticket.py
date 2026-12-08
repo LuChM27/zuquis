@@ -10,9 +10,11 @@ from app.shared.escpos import COLUMNAS, Ticket
 from app.shared.pdf import fecha_hora, pesos
 
 
-def comprobante(db: Session, ctx: Contexto, v: VentaSalida, papel: str, tabla: int) -> bytes:
+def comprobante(
+    db: Session, ctx: Contexto, v: VentaSalida, papel: str, tabla: int, cuchilla: bool = True
+) -> bytes:
     negocio = configuracion.valor(db, ctx.sede_id, "negocio")
-    t = Ticket(COLUMNAS[papel], tabla)
+    t = Ticket(COLUMNAS[papel], tabla, cuchilla)
     t.texto(negocio.nombre, negrita=True, doble=True, alinear="centro")
     for dato in (negocio.nit and f"NIT {negocio.nit}", negocio.direccion, negocio.telefono):
         if dato:

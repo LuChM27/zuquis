@@ -65,7 +65,7 @@ def obtener_comanda(db: Session, ctx: Contexto, comanda_id: uuid.UUID) -> Comand
 def _imprimir(db: Session, ctx: Contexto, referencia_id: uuid.UUID, armar) -> None:
     """Encola el ticket en la impresora POS con el papel configurado."""
     impresora = configuracion.valor(db, ctx.sede_id, "impresora")
-    contenido = armar(impresora.papel, impresora.tabla_caracteres)
+    contenido = armar(impresora.papel, impresora.tabla_caracteres, impresora.cortar_papel)
     impresion.encolar_interno(db, ctx, "comanda", referencia_id, contenido)
 
 
@@ -129,7 +129,10 @@ def _comanda(db: Session, ctx: Contexto, pedido: Pedido, items: list[ItemEntrada
         pedido.items.append(item)
     db.flush()
     _imprimir(
-        db, ctx, comanda.id, lambda papel, tabla: ticket.comanda(db, ctx, comanda, papel, tabla)
+        db,
+        ctx,
+        comanda.id,
+        lambda papel, tabla, cuchilla: ticket.comanda(db, ctx, comanda, papel, tabla, cuchilla),
     )
     return comanda
 
@@ -249,7 +252,7 @@ def _imprimir_anulacion(db: Session, ctx: Contexto, items: list[PedidoItem]) -> 
             db,
             ctx,
             items[0].comanda_id,
-            lambda papel, tabla: ticket.anulacion(db, ctx, items, papel, tabla),
+            lambda papel, tabla, cuchilla: ticket.anulacion(db, ctx, items, papel, tabla, cuchilla),
         )
 
 

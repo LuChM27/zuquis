@@ -9,7 +9,7 @@ from app.modules.impresion.models import TrabajoImpresion
 from tests.fixtures_encargos import cliente_a, crear_encargo, torta  # noqa: F401
 from tests.fixtures_pedidos import agregar, items_mesa, quitar, tomar
 from tests.fixtures_ventas import API
-from tests.test_escpos import COMANDOS
+from tests.test_escpos import COMANDOS, SIN_CUCHILLA
 
 pytestmark = pytest.mark.usefixtures("caja_abierta")
 
@@ -54,6 +54,16 @@ def test_adicion_marca_ADICION(cliente, admin, db, carta):
     segunda = texto(trabajos(db)[1].contenido)
     assert "ADICIÓN" in segunda and "Soda frutos rojos" in segunda
     assert "Malteada" not in segunda
+
+
+def test_comanda_sin_cuchilla_no_corta(cliente, admin, db, carta):
+    cliente.patch(
+        f"{API}/configuracion", headers=admin, json={"impresora": {"cortar_papel": False}}
+    )
+    tomar(cliente, admin, items_mesa(carta))
+    (trabajo,) = trabajos(db)
+    assert b"V" not in trabajo.contenido
+    assert trabajo.contenido.endswith(SIN_CUCHILLA)
 
 
 def test_quitar_de_comanda_impresa_imprime_ANULADO(cliente, admin, db, carta):
