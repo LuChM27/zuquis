@@ -27,18 +27,21 @@ function Obtener($dep) {
     <# Descarga (o reusa) un archivo de versiones.json y comprueba su SHA-256. #>
     New-Item -ItemType Directory -Force $Descargas | Out-Null
     $archivo = Join-Path $Descargas $dep.archivo
-    if (-not (Test-Path $archivo)) {
-        Write-Host "Descargando $($dep.url)"
-        # curl.exe (viene con Windows 10 y 11): Invoke-WebRequest de 5.1 es lentísimo en archivos grandes.
-        & curl.exe -sSfL --retry 3 -o $archivo $dep.url
-        if ($LASTEXITCODE -ne 0) { Remove-Item $archivo -ErrorAction SilentlyContinue; throw "No se pudo descargar $($dep.url)." }
-    }
-    $hash = (Get-FileHash $archivo -Algorithm SHA256).Hash
-    if ($hash -ne $dep.sha256.ToUpper()) {
+    # Con internet inestable una descarga puede llegar cortada sin que curl falle: si el hash no
+    # coincide se borra y se descarga una vez más antes de rendirse.
+    foreach ($intento in 1, 2) {
+        if (-not (Test-Path $archivo)) {
+            Write-Host "Descargando $($dep.url)"
+            # curl.exe (viene con Windows 10 y 11): Invoke-WebRequest de 5.1 es lentísimo en archivos grandes.
+            & curl.exe -sSfL --retry 5 --retry-all-errors -o $archivo $dep.url
+            if ($LASTEXITCODE -ne 0) { Remove-Item $archivo -ErrorAction SilentlyContinue; throw "No se pudo descargar $($dep.url)." }
+        }
+        $hash = (Get-FileHash $archivo -Algorithm SHA256).Hash
+        if ($hash -eq $dep.sha256.ToUpper()) { return $archivo }
         Remove-Item $archivo
-        throw "SHA-256 distinto para $($dep.archivo): $hash"
+        Write-Host "SHA-256 distinto para $($dep.archivo) (intento $intento): $hash"
     }
-    return $archivo
+    throw "SHA-256 distinto para $($dep.archivo) dos veces: revisa la conexión o versiones.json."
 }
 
 function Expandir($zip, $destino) {
