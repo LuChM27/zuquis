@@ -3,8 +3,10 @@ import { useState } from 'react'
 import { Celda, Interruptor, ListaDetalle, PanelDetalle, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import type { CategoriaGasto } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 
 /** Categorías de gasto con su cuenta del PUC (las usan los reportes contables). */
 export function CategoriasGasto() {
@@ -13,6 +15,16 @@ export function CategoriasGasto() {
   const categorias = useQuery({
     queryKey: ['categorias-gasto', 'todas'],
     queryFn: () => api<CategoriaGasto[]>('/categorias-gasto?incluir_inactivas=true'),
+  })
+  const todos = categorias.data ?? []
+  const estado = useVistaLista('categorias-gasto', { filtros: { estado: 'todas' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (c) => `${c.nombre} ${c.cuenta_puc ?? ''}`,
+    filtros: { estado: (c, v) => v === 'todas' || c.activa === (v === 'activas') },
+    columnas: [
+      { campo: 'nombre', valor: (c) => c.nombre },
+      { campo: 'cuenta', valor: (c) => c.cuenta_puc },
+    ],
   })
   const recargar = () => clienteQuery.invalidateQueries({ queryKey: ['categorias-gasto'] })
   const editar = useMutation({
@@ -26,8 +38,27 @@ export function CategoriasGasto() {
     <ListaDetalle
       lista={
         <Tarjeta>
-          <Tabla columnas={[{ texto: 'Categoría' }, { texto: 'Cuenta PUC' }, { texto: 'Activa', derecha: true }]}>
-            {categorias.data?.map((c) => (
+          <BarraLista
+            etiqueta="Buscar categoría"
+            estado={estado}
+            filtros={[
+              {
+                grupo: 'estado',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'todas', texto: 'Todas' },
+                  { valor: 'activas', texto: 'Activas' },
+                  { valor: 'inactivas', texto: 'Inactivas' },
+                ],
+              },
+            ]}
+          />
+          <Tabla
+            columnas={[{ texto: 'Categoría', orden: 'nombre' }, { texto: 'Cuenta PUC', orden: 'cuenta' }, { texto: 'Activa', derecha: true }]}
+            orden={estado.vista.orden}
+            alOrdenar={estado.ordenar}
+          >
+            {lista.map((c) => (
               <tr key={c.id} className="border-b border-linea last:border-b-0">
                 <Celda className="font-medium">{c.nombre}</Celda>
                 <Celda className="text-cafe-medio">{c.cuenta_puc ?? '—'}</Celda>
@@ -49,6 +80,7 @@ export function CategoriasGasto() {
               </tr>
             ))}
           </Tabla>
+          <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="categorías" />
         </Tarjeta>
       }
       detalle={<NuevaCategoria alCrear={() => void recargar()} />}

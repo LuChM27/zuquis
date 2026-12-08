@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { BotonImprimir } from '../../components/BotonImprimir'
 import { Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
+import { ordenApi, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { unir } from '../../lib/clases'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import { abrirPdf } from '../../lib/pdf'
@@ -24,24 +25,43 @@ function Diferencia({ valor }: { valor: number | null }) {
 
 /** Historial de cierres con su detalle y reimpresión del resumen (RF-20). */
 export function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: string) => void }) {
-  const [pagina, setPagina] = useState(1)
-  const sesiones = useQuery({
-    queryKey: ['caja', 'sesiones', pagina],
-    queryFn: () => api<Pagina<SesionResumen>>(`/caja/sesiones?page=${pagina}&size=${TAMANO}`),
-  })
+  const vista = useVistaLista('cierres', { filtros: { estado: 'todas' } })
+  const { pagina, filtros, orden } = vista.vista
+  const consulta = new URLSearchParams({ page: String(pagina), size: String(TAMANO) })
+  if (filtros.estado && filtros.estado !== 'todas') consulta.set('estado', filtros.estado)
+  if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
+  const url = `/caja/sesiones?${consulta}`
+  const sesiones = useQuery({ queryKey: ['caja', 'sesiones', url], queryFn: () => api<Pagina<SesionResumen>>(url) })
+  usePaginaValida(vista, sesiones.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((sesiones.data?.total ?? 0) / TAMANO))
   return (
     <ListaDetalle
       lista={
         <Tarjeta>
+          <BarraLista
+            estado={vista}
+            filtros={[
+              {
+                grupo: 'estado',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'todas', texto: 'Todas' },
+                  { valor: 'abierta', texto: 'Abiertas' },
+                  { valor: 'cerrada', texto: 'Cerradas' },
+                ],
+              },
+            ]}
+          />
           {sesiones.isPending ? (
             <p className="text-cafe-medio">Cargando…</p>
           ) : sesiones.data?.items.length === 0 ? (
-            <Vacio>Todavía no hay cierres de caja.</Vacio>
+            vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="cierres" /> : <Vacio>Todavía no hay cierres de caja.</Vacio>
           ) : (
             <Tabla
+              orden={orden}
+              alOrdenar={vista.ordenar}
               columnas={[
-                { texto: 'Abierta' },
+                { texto: 'Abierta', orden: 'abierta_en' },
                 { texto: 'Responsable', ocultarMovil: true },
                 { texto: 'Efectivo esperado', derecha: true, ocultarMovil: true },
                 { texto: 'Diferencia', derecha: true },
@@ -67,13 +87,13 @@ export function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (
           )}
           {paginas > 1 && (
             <nav aria-label="Páginas" className="mt-4 flex items-center justify-between gap-3">
-              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => vista.irA(pagina - 1)}>
                 Anterior
               </Boton>
               <p className="text-sm text-cafe-medio">
                 Página {pagina} de {paginas}
               </p>
-              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
+              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => vista.irA(pagina + 1)}>
                 Siguiente
               </Boton>
             </nav>

@@ -2,7 +2,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Aviso, Celda, Selector, Vacio } from '../../components/formulario'
 import { Boton } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
+import { usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { unir } from '../../lib/clases'
 import { dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
@@ -95,31 +97,31 @@ export function TablaMovimientos({
 
 /** Pestaña "Movimientos": todo el libro de inventario, del más reciente al más antiguo. */
 export function Movimientos({ stock }: { stock: StockItem[] }) {
-  const [pagina, setPagina] = useState(1)
-  const [tipo, setTipo] = useState<TipoMovimiento | ''>('')
+  const vista = useVistaLista('movimientos', { filtros: { tipo: '' } })
+  const { pagina, filtros } = vista.vista
+  const tipo = (filtros.tipo ?? '') as TipoMovimiento | ''
+  const q = usePausado(vista.vista.q.trim())
+  const consulta = new URLSearchParams({ page: String(pagina), size: String(TAMANO) })
+  if (tipo) consulta.set('tipo', tipo)
+  if (q) consulta.set('q', q)
+  const url = `/inventario/movimientos?${consulta}`
   const movs = useQuery({
-    queryKey: ['inventario', 'movimientos', pagina, tipo],
-    queryFn: () =>
-      api<Pagina<Movimiento>>(
-        `/inventario/movimientos?page=${pagina}&size=${TAMANO}${tipo ? `&tipo=${tipo}` : ''}`,
-      ),
+    queryKey: ['inventario', 'movimientos', url],
+    queryFn: () => api<Pagina<Movimiento>>(url),
     placeholderData: keepPreviousData,
   })
   const unidades = new Map(stock.map((s) => [s.item_id, s.unidad]))
   const total = movs.data?.total ?? 0
+  usePaginaValida(vista, movs.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil(total / TAMANO))
 
   return (
     <>
-      <Selector
-        etiqueta="Tipo de movimiento"
-        value={tipo}
-        onChange={(e) => {
-          setTipo(e.target.value as TipoMovimiento | '')
-          setPagina(1)
-        }}
-        className="mb-4 max-w-xs"
-      >
+      <BarraLista
+        etiqueta="Buscar insumo o producto"
+        estado={vista}
+        acciones={
+      <Selector etiqueta="Tipo de movimiento" value={tipo} onChange={(e) => vista.filtrar('tipo', e.target.value)} className="max-w-xs">
         <option value="">Todos</option>
         {Object.entries(MOVIMIENTOS).map(([valor, texto]) => (
           <option key={valor} value={valor}>
@@ -127,12 +129,14 @@ export function Movimientos({ stock }: { stock: StockItem[] }) {
           </option>
         ))}
       </Selector>
+        }
+      />
       {movs.isError && <Aviso>No pudimos cargar los movimientos. Recarga la página para intentarlo de nuevo.</Aviso>}
-      {movs.isSuccess && movs.data.items.length === 0 && <Vacio>No hay movimientos con este filtro.</Vacio>}
+      {movs.isSuccess && movs.data.items.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="movimientos" /> : <Vacio>Todavía no hay movimientos.</Vacio>)}
       {movs.data && movs.data.items.length > 0 && (
         <>
           <TablaMovimientos movimientos={movs.data.items} unidades={unidades} conItem />
-          <Paginador pagina={pagina} paginas={paginas} alCambiar={setPagina} />
+          <Paginador pagina={pagina} paginas={paginas} alCambiar={vista.irA} />
         </>
       )}
     </>

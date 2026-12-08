@@ -37,6 +37,7 @@ from app.modules.inventario.schemas import (
 )
 from app.shared.dinero import costo_linea
 from app.shared.fechas import hoy, zona
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, RangoFechas
 
 CERO = Decimal(0)
@@ -244,6 +245,8 @@ def movimientos(
     item_id: uuid.UUID | None = None,
     tipo: str | None = None,
     ascendente: bool = False,
+    q: str | None = None,
+    orden: str | None = None,
 ) -> tuple[list[MovimientoSalida], int]:
     base = _con_saldos(ctx.sede_id).subquery()
     c = base.c
@@ -260,8 +263,15 @@ def movimientos(
         consulta = consulta.where(c.fecha >= _inicio(rango.desde))
     if rango.hasta:
         consulta = consulta.where(c.fecha < _inicio(rango.hasta + timedelta(days=1)))
-    orden = (c.fecha, c.id) if ascendente else (c.fecha.desc(), c.id.desc())
-    consulta = consulta.order_by(*orden)
+    nombre = func.coalesce(Insumo.nombre, Producto.nombre)
+    if (condicion := buscar(q, nombre)) is not None:
+        consulta = (
+            consulta.outerjoin(Insumo, (c.tipo_item == "insumo") & (Insumo.id == c.item_id))
+            .outerjoin(Producto, (c.tipo_item == "producto") & (Producto.id == c.item_id))
+            .where(condicion)
+        )
+    defecto = [c.fecha, c.id] if ascendente else [c.fecha.desc(), c.id.desc()]
+    consulta = ordenar(consulta, orden, {"fecha": c.fecha, "cantidad": c.cantidad}, defecto)
 
     total = db.scalar(select(func.count()).select_from(consulta.order_by(None).subquery()))
     filas = db.execute(consulta.limit(params.size).offset((params.page - 1) * params.size)).all()

@@ -74,7 +74,8 @@ test('ventas: regalo y quitar en el POS, ver la venta como comprobante y anularl
   await expect(page.getByRole('heading', { level: 1, name: 'Ventas' })).toBeVisible()
   await expect(page.getByRole('row', { name: new RegExp(soda.nombre) }).first()).toBeVisible()
 
-  await page.getByLabel('Buscar por número').fill(String(numero))
+  // El buscador de Ventas: un número exacto abre esa venta en cualquier día.
+  await page.getByRole('searchbox', { name: 'Buscar venta o cliente' }).fill(String(numero))
   const detalle = page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: /^Venta n\.º/ }) })
   await expect(detalle).toContainText(`1 × ${soda.nombre}`)
   await expect(detalle).toContainText(`1 × ${cafe.nombre}`)

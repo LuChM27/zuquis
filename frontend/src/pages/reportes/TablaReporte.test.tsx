@@ -40,3 +40,29 @@ test('en celular las tarjetas también muestran el total', () => {
   render(<TablaReporte seccion={SECCION} />)
   expect(screen.getAllByText('Total')).toHaveLength(2)
 })
+
+test('las columnas se ordenan con clic en el título', async () => {
+  const { default: userEvent } = await import('@testing-library/user-event')
+  const datos = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => void datos.set(k, String(v)),
+    removeItem: (k: string) => void datos.delete(k),
+    key: (i: number) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size
+    },
+  })
+  const filas = [
+    { metodo: 'Nequi', dia: '2026-11-10', margen: '10', unidades: '1', diferencia: 5000 },
+    { metodo: 'Efectivo', dia: '2026-11-11', margen: '20', unidades: '2', diferencia: -12000 },
+  ]
+  render(<TablaReporte seccion={{ ...SECCION, filas, totales: null }} />)
+  const tabla = screen.getByRole('table')
+  const titulo = within(tabla).getByRole('columnheader', { name: /Diferencia/ })
+  await userEvent.click(within(titulo).getByRole('button'))
+  const primeras = () => within(tabla).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+  expect(primeras()).toEqual(['Efectivo', 'Nequi'])
+  expect(titulo).toHaveAttribute('aria-sort', 'ascending')
+  vi.unstubAllGlobals()
+})

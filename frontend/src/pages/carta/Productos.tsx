@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ImagePlus } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { useSesion } from '../../auth/contexto'
-import { CasillasConBusqueda, FiltroLista } from '../../components/Buscador'
+import { BarraLista, PieLista } from '../../components/BarraLista'
+import { CasillasConBusqueda } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
-import { coincide } from '../../lib/buscar'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Pildoras, Selector, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { api } from '../../lib/api'
@@ -16,6 +16,7 @@ import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { leerCantidad } from '../inventario/comun'
 import { IconoCategoria } from './comun'
 import { useImagen } from './utilidades'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { EditorReceta } from './EditorReceta'
 
 type Pestana = 'datos' | 'receta' | 'precios'
@@ -29,7 +30,6 @@ export function Productos() {
   const { puede } = useSesion()
   const editor = puede('carta.editar')
   const [categoria, setCategoria] = useState('')
-  const [busqueda, setBusqueda] = useState('')
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/categorias') })
   const productos = useQuery({
     queryKey: ['productos', 'todos'],
@@ -37,35 +37,79 @@ export function Productos() {
   })
   const { sel, version, elegir, fijar } = useSeleccion()
   const nombresCategoria = new Map((categorias.data ?? []).map((c) => [c.id, c]))
-  const lista = (productos.data ?? []).filter((p) => (!categoria || p.categoria_id === categoria) && coincide(p.nombre, busqueda))
-  const actual = sel === 'nuevo' ? null : (lista.find((p) => p.id === sel) ?? lista[0] ?? null)
-  const modo = editor && (sel === 'nuevo' || (!actual && productos.isSuccess && productos.data.length === 0)) ? 'nuevo' : actual
+  const todos = productos.data ?? []
+  const estado = useVistaLista('productos', { filtros: { estado: 'activos', disponibilidad: 'cualquiera' } })
+  const lista = filtrarOrdenar(
+    todos.filter((p) => !categoria || p.categoria_id === categoria),
+    estado.vista,
+    {
+      texto: (p) => `${p.nombre} ${nombresCategoria.get(p.categoria_id)?.nombre ?? ''}`,
+      filtros: {
+        estado: (p, v) => v === 'todos' || p.activo === (v === 'activos'),
+        disponibilidad: (p, v) =>
+          v === 'cualquiera' || (v === 'disponibles' ? p.disponible : v === 'agotados' ? !p.disponible : !p.tiene_receta),
+      },
+      columnas: [
+        { campo: 'nombre', valor: (p) => p.nombre },
+        { campo: 'precio', valor: (p) => p.precio },
+        { campo: 'categoria', valor: (p) => nombresCategoria.get(p.categoria_id)?.nombre ?? null },
+      ],
+    },
+  )
+  const actual = sel === 'nuevo' ? null : (todos.find((p) => p.id === sel) ?? lista[0] ?? null)
+  const modo = editor && (sel === 'nuevo' || (!actual && productos.isSuccess && todos.length === 0)) ? 'nuevo' : actual
 
   return (
     <ListaDetalle
       lista={
         <TarjetaLista titulo="Productos" nuevo={editor ? 'Nuevo producto' : undefined} alNuevo={() => elegir('nuevo')}>
-          <div className="mb-4 grid items-end gap-3 sm:grid-cols-2">
-          <FiltroLista etiqueta="Buscar producto" valor={busqueda} alCambiar={setBusqueda} />
-          <Selector etiqueta="Categoría" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+          <BarraLista
+            etiqueta="Buscar producto"
+            estado={estado}
+            filtros={[
+              {
+                grupo: 'estado',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'activos', texto: 'Activos' },
+                  { valor: 'inactivos', texto: 'Inactivos' },
+                  { valor: 'todos', texto: 'Todos' },
+                ],
+              },
+              {
+                grupo: 'disponibilidad',
+                etiqueta: 'Disponibilidad',
+                opciones: [
+                  { valor: 'cualquiera', texto: 'Cualquiera' },
+                  { valor: 'disponibles', texto: 'Disponibles' },
+                  { valor: 'agotados', texto: 'Agotados' },
+                  { valor: 'sin-receta', texto: 'Sin receta' },
+                ],
+              },
+            ]}
+            acciones={
+              <Selector etiqueta="Categoría" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
             <option value="">Todas</option>
             {categorias.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nombre}
               </option>
             ))}
-          </Selector>
-          </div>
+              </Selector>
+            }
+          />
           {productos.isError && <Aviso>No pudimos cargar los productos. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {productos.isSuccess && lista.length === 0 && <Vacio>No hay productos que coincidan.</Vacio>}
+          {productos.isSuccess && todos.length === 0 && <Vacio>Todavía no hay productos.</Vacio>}
           {lista.length > 0 && (
             <Tabla
               columnas={[
-                { texto: 'Producto' },
+                { texto: 'Producto', orden: 'nombre' },
                 { texto: 'Tipo', ocultarMovil: true },
-                { texto: 'Precio', derecha: true },
+                { texto: 'Precio', derecha: true, orden: 'precio' },
                 { texto: 'Estado' },
               ]}
+              orden={estado.vista.orden}
+              alOrdenar={estado.ordenar}
             >
               {lista.map((p) => (
                 <FilaTabla key={p.id} seleccionada={modo !== 'nuevo' && actual?.id === p.id} alElegir={() => elegir(p.id)}>
@@ -102,6 +146,7 @@ export function Productos() {
               ))}
             </Tabla>
           )}
+          <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="productos" />
         </TarjetaLista>
       }
       detalle={

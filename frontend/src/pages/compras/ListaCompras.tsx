@@ -3,12 +3,14 @@ import { useState, type FormEvent } from 'react'
 import { useSesion } from '../../auth/contexto'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
-import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Selector, Tabla, Vacio } from '../../components/formulario'
+import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Selector, Tabla } from '../../components/formulario'
 import { Boton, Chip } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BarraLista, Oculto, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
-import type { Compra, EstadoPago, MetodoPago, Pagina } from '../../lib/tipos'
+import type { Compra, MetodoPago, Pagina } from '../../lib/tipos'
 import { cantidad as textoCantidad } from '../../lib/decimal'
 import { cantidadLegible, costoPorUnidad, fechaDiaMes, fechaIso, hoyIso } from '../../lib/unidades'
 import { mensajeDeError } from '../configuracion/acciones'
@@ -26,46 +28,67 @@ export function EstadoCompra({ compra }: { compra: Pick<Compra, 'anulada' | 'est
 }
 
 export function ListaCompras({ elegida, alElegir }: { elegida?: string; alElegir: (id: string) => void }) {
-  const [pagina, setPagina] = useState(1)
-  const [estado, setEstado] = useState<EstadoPago | ''>('')
+  const vista = useVistaLista('compras', { filtros: { pago: 'todas', anulada: 'false' } })
+  const { pagina, filtros, orden } = vista.vista
+  const q = usePausado(vista.vista.q.trim())
+  const consulta = new URLSearchParams({ page: String(pagina), size: String(TAMANO) })
+  if (q) consulta.set('q', q)
+  if (filtros.pago && filtros.pago !== 'todas') consulta.set('estado_pago', filtros.pago)
+  if (filtros.anulada && filtros.anulada !== 'todas') consulta.set('anulada', filtros.anulada)
+  if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
+  const url = `/compras?${consulta}`
   const compras = useQuery({
-    queryKey: ['compras', 'lista', pagina, estado],
-    queryFn: () => api<Pagina<Compra>>(`/compras?page=${pagina}&size=${TAMANO}${estado ? `&estado_pago=${estado}` : ''}`),
+    queryKey: ['compras', 'lista', url],
+    queryFn: () => api<Pagina<Compra>>(url),
     placeholderData: keepPreviousData,
   })
   const lista = compras.data?.items ?? []
   const actualId = elegida ?? lista[0]?.id
+  usePaginaValida(vista, compras.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((compras.data?.total ?? 0) / TAMANO))
 
   return (
     <ListaDetalle
       lista={
         <TarjetaLista titulo="Compras">
-          <Selector
-            etiqueta="Estado del pago"
-            value={estado}
-            onChange={(e) => {
-              setEstado(e.target.value as EstadoPago | '')
-              setPagina(1)
-            }}
-            className="mb-4 max-w-xs"
-          >
-            <option value="">Todas</option>
-            <option value="por_pagar">Por pagar</option>
-            <option value="pagada">Pagadas</option>
-            <option value="contado">De contado</option>
-          </Selector>
+          <BarraLista
+            etiqueta="Buscar proveedor o factura"
+            estado={vista}
+            filtros={[
+              {
+                grupo: 'pago',
+                etiqueta: 'Pago',
+                opciones: [
+                  { valor: 'todas', texto: 'Todas' },
+                  { valor: 'contado', texto: 'De contado' },
+                  { valor: 'por_pagar', texto: 'Por pagar' },
+                  { valor: 'pagada', texto: 'Pagadas' },
+                ],
+              },
+              {
+                grupo: 'anulada',
+                etiqueta: 'Anuladas',
+                opciones: [
+                  { valor: 'false', texto: 'Sin anuladas' },
+                  { valor: 'true', texto: 'Anuladas' },
+                  { valor: 'todas', texto: 'Con anuladas' },
+                ],
+              },
+            ]}
+          />
           {compras.isError && <Aviso>No pudimos cargar las compras. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {compras.isSuccess && lista.length === 0 && <Vacio>No hay compras con este filtro.</Vacio>}
+          {compras.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="compras" /> : <Oculto texto="No hay compras sin anular." boton="Ver también las anuladas" alVer={() => vista.filtrar('anulada', 'todas')} />)}
           {lista.length > 0 && (
             <Tabla
               columnas={[
-                { texto: 'Fecha' },
-                { texto: 'Proveedor' },
-                { texto: 'Total', derecha: true },
+                { texto: 'Fecha', orden: 'fecha' },
+                { texto: 'Proveedor', orden: 'proveedor' },
+                { texto: 'Total', derecha: true, orden: 'total' },
                 { texto: 'Saldo', derecha: true, ocultarMovil: true },
                 { texto: 'Estado' },
               ]}
+              orden={orden}
+              alOrdenar={vista.ordenar}
             >
               {lista.map((c) => (
                 <FilaTabla key={c.id} seleccionada={c.id === actualId} alElegir={() => alElegir(c.id)}>
@@ -87,13 +110,13 @@ export function ListaCompras({ elegida, alElegir }: { elegida?: string; alElegir
           )}
           {paginas > 1 && (
             <nav aria-label="Páginas" className="mt-4 flex items-center justify-between gap-3">
-              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => vista.irA(pagina - 1)}>
                 Anterior
               </Boton>
               <p className="text-sm text-cafe-medio">
                 Página {pagina} de {paginas}
               </p>
-              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
+              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => vista.irA(pagina + 1)}>
                 Siguiente
               </Boton>
             </nav>

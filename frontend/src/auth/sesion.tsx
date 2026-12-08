@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { alExpirarSesion, api, fijarToken, renovarSesion, type TokenSalida, type YoSalida } from '../lib/api'
+import { limpiarVistas } from '../lib/vistaLista'
 import { ContextoSesion, type Estado } from './contexto'
 
 export function ProveedorSesion({ children }: { children: ReactNode }) {
@@ -30,6 +31,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         json: { email, password, sede_id: sedeId ?? null },
       })
       fijarToken(datos.access_token)
+      // Búsquedas y filtros recordados son de quien estaba antes.
+      limpiarVistas()
       await cargarYo()
     },
     [cargarYo],
@@ -40,6 +43,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       fijarToken(datos.access_token)
       // Lo cargado con la sesión anterior (permisos, listas) no debe verse con la nueva.
       clienteQuery.clear()
+      limpiarVistas()
       await cargarYo()
     },
     [cargarYo, clienteQuery],
@@ -51,6 +55,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     } finally {
       fijarToken(null)
       clienteQuery.clear()
+      limpiarVistas()
       setEstado({ tipo: 'anonimo' })
     }
   }, [clienteQuery])

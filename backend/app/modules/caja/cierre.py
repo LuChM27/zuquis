@@ -26,6 +26,7 @@ from app.modules.caja.service import caja_abierta, esperado_por_metodo, sesion_s
 from app.modules.configuracion.models import MetodoPago
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora
+from app.shared.listas import ordenar
 from app.shared.paginacion import ParamsPagina, paginar
 
 # "De dónde sale el efectivo": en el orden del mockup; los demás tipos, donde tienen sentido.
@@ -220,12 +221,20 @@ def _visible(ctx: Contexto):
     return or_(CajaSesion.abierta_por == ctx.usuario_id, CajaSesion.cerrada_por == ctx.usuario_id)
 
 
-def listar(db: Session, ctx: Contexto, params: ParamsPagina) -> tuple[list[SesionResumen], int]:
-    consulta = (
-        select(CajaSesion)
-        .where(CajaSesion.sede_id == ctx.sede_id, _visible(ctx))
-        .order_by(CajaSesion.abierta_en.desc())
+def listar(
+    db: Session,
+    ctx: Contexto,
+    params: ParamsPagina,
+    *,
+    estado: str | None = None,
+    orden: str | None = None,
+) -> tuple[list[SesionResumen], int]:
+    consulta = select(CajaSesion).where(CajaSesion.sede_id == ctx.sede_id, _visible(ctx))
+    consulta = ordenar(
+        consulta, orden, {"abierta_en": CajaSesion.abierta_en}, [CajaSesion.abierta_en.desc()]
     )
+    if estado:
+        consulta = consulta.where(CajaSesion.estado == estado)
     filas, total = paginar(db, consulta, params)
     return [_resumen_sesion(db, s) for s in filas], total
 

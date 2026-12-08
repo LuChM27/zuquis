@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, MessageCircle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { BotonImprimir } from '../../components/BotonImprimir'
 import { useSesion } from '../../auth/contexto'
 import { Dialogo } from '../../components/Dialogo'
@@ -14,6 +15,7 @@ import { cantidad } from '../../lib/decimal'
 import { fechaConDia, hora, pesos } from '../../lib/formato'
 import type { Pagina, Venta } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista, type EstadoLista } from '../../lib/vistaLista'
 import { useComprobante } from '../vender/comprobante'
 
 const TAMANO = 25
@@ -27,7 +29,6 @@ export function Ventas() {
   const [params, setParams] = useSearchParams()
   const dia = params.get('dia') ?? hoyIso()
   const elegida = params.get('venta') ?? undefined
-  const [numero, setNumero] = useState(() => params.get('numero') ?? '')
   const fijar = (cambios: Record<string, string | null>) => {
     const siguiente = new URLSearchParams(params)
     for (const [k, v] of Object.entries(cambios)) {
@@ -36,6 +37,12 @@ export function Ventas() {
     }
     setParams(siguiente)
   }
+
+  const quitarNumero = useCallback(() => setParams((p) => {
+    const siguiente = new URLSearchParams(p)
+    siguiente.delete('numero')
+    return siguiente
+  }, { replace: true }), [setParams])
 
   return (
     <>
@@ -52,74 +59,97 @@ export function Ventas() {
               onChange={(e) => e.target.value && fijar({ dia: e.target.value, venta: null })}
               className="w-[180px]"
             />
-            <Campo
-              etiqueta="Buscar por número"
-              inputMode="numeric"
-              placeholder="142"
-              value={numero}
-              onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))}
-              className="w-[180px]"
-            />
           </>
         }
       />
-      {numero ? (
-        <BusquedaPorNumero numero={Number(numero)} elegida={elegida} alElegir={(id) => fijar({ venta: id })} />
-      ) : (
-        <>
-          <ListaVentas dia={dia} elegida={elegida} alElegir={(id) => fijar({ venta: id })} />
-        </>
-      )}
+      <ListaVentas
+        dia={dia}
+        numeroEnlace={params.get('numero')}
+        alQuitarNumero={quitarNumero}
+        elegida={elegida}
+        alElegir={(id) => fijar({ venta: id })}
+      />
     </>
   )
 }
 
-function ListaVentas({ dia, elegida, alElegir }: { dia: string; elegida?: string; alElegir: (id: string) => void }) {
-  const [pagina, setPagina] = useState(1)
-  const ventas = useQuery({
-    queryKey: ['ventas', 'lista', dia, pagina],
-    queryFn: () => api<Pagina<Venta>>(`/ventas?desde=${dia}&hasta=${dia}&page=${pagina}&size=${TAMANO}`),
-  })
-  const paginas = Math.max(1, Math.ceil((ventas.data?.total ?? 0) / TAMANO))
+/**
+ * Ventas del día con buscador, filtros y orden en el servidor. Un número exacto busca esa venta
+ * en cualquier día (como el antiguo "Buscar por número").
+ */
+function ListaVentas({
+  dia,
+  numeroEnlace,
+  alQuitarNumero,
+  elegida,
+  alElegir,
+}: {
+  dia: string
+  /** ?numero= de un enlace (por ejemplo desde un encargo): manda sobre la búsqueda recordada. */
+  numeroEnlace: string | null
+  alQuitarNumero: () => void
+  elegida?: string
+  alElegir: (id: string) => void
+}) {
+  const estado = useVistaLista('ventas', { filtros: { estado: 'todas' } })
+  // El número de un enlace pasa al buscador (una sola fuente) y sale de la dirección.
+  const [numeroVisto, setNumeroVisto] = useState<string | null>(null)
+  if (numeroEnlace && numeroEnlace !== numeroVisto) {
+    setNumeroVisto(numeroEnlace)
+    estado.buscar(numeroEnlace)
+  }
+  useEffect(() => {
+    if (numeroEnlace) alQuitarNumero()
+  }, [numeroEnlace, alQuitarNumero])
+  // Otro día empieza en su primera página.
+  const [diaVisto, setDiaVisto] = useState(dia)
+  if (dia !== diaVisto) {
+    setDiaVisto(dia)
+    estado.irA(1)
+  }
+  const { pagina, filtros, orden } = estado.vista
+  const q = usePausado(estado.vista.q.trim())
+  const esNumero = /^\d+$/.test(q)
+  const consulta = new URLSearchParams()
+  if (esNumero) consulta.set('numero', q)
+  else {
+    consulta.set('desde', dia)
+    consulta.set('hasta', dia)
+    consulta.set('page', String(pagina))
+    consulta.set('size', String(TAMANO))
+    if (q) consulta.set('q', q)
+    if (filtros.estado && filtros.estado !== 'todas') consulta.set('estado', filtros.estado)
+    const o = ordenApi(orden)
+    if (o) consulta.set('orden', o)
+  }
+  const url = `/ventas?${consulta}`
+  const ventas = useQuery({ queryKey: ['ventas', 'lista', url], queryFn: () => api<Pagina<Venta>>(url) })
+  usePaginaValida(estado, ventas.data?.total, TAMANO)
+  const paginas = esNumero ? 1 : Math.max(1, Math.ceil((ventas.data?.total ?? 0) / TAMANO))
   return (
     <TablaVentas
       ventas={ventas.data?.items}
+      total={ventas.data?.total ?? 0}
       cargando={ventas.isPending}
-      vacio="No hay ventas este día."
-      elegida={elegida}
+      vacio={esNumero ? `No hay ninguna venta ${numeroVenta(Number(q))}.` : 'No hay ventas este día.'}
+      elegida={elegida ?? (esNumero ? ventas.data?.items[0]?.id : undefined)}
       alElegir={alElegir}
+      estado={estado}
       paginacion={
         paginas > 1 && (
           <nav aria-label="Páginas" className="mt-4 flex items-center justify-between gap-3">
-            <Boton variante="secundario" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+            <Boton variante="secundario" disabled={pagina <= 1} onClick={() => estado.irA(pagina - 1)}>
               Anterior
             </Boton>
             <p className="text-sm text-cafe-medio">
               Página {pagina} de {paginas}
             </p>
-            <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
+            <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => estado.irA(pagina + 1)}>
               Siguiente
             </Boton>
           </nav>
         )
       }
-    />
-  )
-}
-
-function BusquedaPorNumero({ numero, elegida, alElegir }: { numero: number; elegida?: string; alElegir: (id: string) => void }) {
-  const ventas = useQuery({
-    queryKey: ['ventas', 'numero', numero],
-    queryFn: () => api<Pagina<Venta>>(`/ventas?numero=${numero}`),
-    enabled: numero > 0,
-  })
-  return (
-    <TablaVentas
-      ventas={ventas.data?.items}
-      cargando={ventas.isPending}
-      vacio={`No hay ninguna venta ${numeroVenta(numero)}.`}
-      elegida={elegida ?? ventas.data?.items[0]?.id}
-      alElegir={alElegir}
     />
   )
 }
@@ -131,13 +161,17 @@ function queSeVendio(v: Venta): string {
 
 function TablaVentas({
   ventas,
+  total,
   cargando,
   vacio,
   elegida,
   alElegir,
+  estado,
   paginacion,
 }: {
   ventas?: Venta[]
+  total: number
+  estado: EstadoLista
   cargando: boolean
   vacio: string
   elegida?: string
@@ -149,18 +183,35 @@ function TablaVentas({
     <ListaDetalle
       lista={
         <Tarjeta>
+          <BarraLista
+            etiqueta="Buscar venta o cliente"
+            estado={estado}
+            filtros={[
+              {
+                grupo: 'estado',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'todas', texto: 'Todas' },
+                  { valor: 'pagada', texto: 'Pagadas' },
+                  { valor: 'anulada', texto: 'Anuladas' },
+                ],
+              },
+            ]}
+          />
           {cargando ? (
             <p className="text-cafe-medio">Cargando…</p>
           ) : !ventas?.length ? (
-            <Vacio>{vacio}</Vacio>
+            estado.hayFiltros ? <PieLista mostrados={0} total={total} estado={estado} nombre="ventas" /> : <Vacio>{vacio}</Vacio>
           ) : (
             <Tabla
               columnas={[
-                { texto: 'Venta' },
+                { texto: 'Venta', orden: 'numero' },
                 { texto: 'Qué se vendió' },
                 { texto: 'Cajero', ocultarMovil: true },
-                { texto: 'Total', derecha: true },
+                { texto: 'Total', derecha: true, orden: 'total' },
               ]}
+              orden={estado.vista.orden}
+              alOrdenar={estado.ordenar}
             >
               {ventas.map((v) => (
                 <FilaTabla key={v.id} seleccionada={v.id === elegida} alElegir={() => alElegir(v.id)}>

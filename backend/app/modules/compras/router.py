@@ -17,6 +17,7 @@ from app.modules.compras.schemas import (
     ProveedorEditar,
     ProveedorSalida,
 )
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
 
 router = APIRouter(tags=["Compras y proveedores"])
@@ -78,10 +79,15 @@ def listar_compras(
     rango: RangoFechas = Depends(),
     proveedor_id: uuid.UUID | None = Query(None),
     estado_pago: str | None = Query(None, pattern="^(contado|por_pagar|pagada)$"),
+    anulada: bool | None = Query(None),
+    q: str | None = Query(None, max_length=100, description="Proveedor o número de factura"),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector_compras),
     db: Session = Depends(obtener_db),
 ):
-    items, total = service.listar_compras(db, ctx, params, rango, proveedor_id, estado_pago)
+    items, total = service.listar_compras(
+        db, ctx, params, rango, proveedor_id, estado_pago, anulada=anulada, q=q, orden=orden.orden
+    )
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 

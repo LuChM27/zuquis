@@ -29,6 +29,7 @@ from app.modules.inventario.schemas import (
     StockItem,
     TipoItem,
 )
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
 
 router = APIRouter(tags=["Inventario"])
@@ -206,11 +207,21 @@ def listar_movimientos(
     tipo_item: TipoItem | None = Query(None),
     item_id: uuid.UUID | None = Query(None),
     tipo: TipoMovimiento | None = Query(None),
+    q: str | None = Query(None, max_length=100, description="Nombre del insumo o producto"),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector_inventario),
     db: Session = Depends(obtener_db),
 ):
     items, total = consultas.movimientos(
-        db, ctx, params, rango, tipo_item=tipo_item, item_id=item_id, tipo=tipo
+        db,
+        ctx,
+        params,
+        rango,
+        tipo_item=tipo_item,
+        item_id=item_id,
+        tipo=tipo,
+        q=q,
+        orden=orden.orden,
     )
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 

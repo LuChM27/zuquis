@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Selector, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import type { MetodoPago, Titular } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { useGuardar, vacioANulo, useSeleccion } from './acciones'
 import { PieFormulario, TarjetaLista } from './comun'
 
@@ -15,8 +17,14 @@ export function MetodosPago() {
     queryFn: () => api<MetodoPago[]>('/metodos-pago?solo_activos=false'),
   })
   const { sel, version, elegir, fijar } = useSeleccion()
-  const lista = metodos.data ?? []
-  const actual = sel === 'nuevo' ? null : (lista.find((m) => m.id === sel) ?? lista[0] ?? null)
+  const todos = metodos.data ?? []
+  const estado = useVistaLista('metodos', { filtros: { estado: 'activos' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (x) => `${x.nombre} ${x.cuenta_puc ?? ''}`,
+    filtros: { estado: (x, v) => v === 'todos' || x.activo === (v === 'activos') },
+    columnas: [{ campo: 'nombre', valor: (x) => x.nombre }, { campo: 'cuenta', valor: (x) => x.cuenta_puc }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((m) => m.id === sel) ?? lista[0] ?? null)
   const modo = sel === 'nuevo' || (!actual && metodos.isSuccess) ? 'nuevo' : actual
 
   return (
@@ -26,7 +34,23 @@ export function MetodosPago() {
           {metodos.isError ? (
             <Aviso>No pudimos cargar los métodos de pago. Recarga la página para intentarlo de nuevo.</Aviso>
           ) : (
-            <Tabla columnas={[{ texto: 'Método' }, { texto: 'Titular', ocultarMovil: true }, { texto: 'Cuenta PUC', ocultarMovil: true }, { texto: 'Estado' }]}>
+            <>
+            <BarraLista
+              etiqueta="Buscar método"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
+            />
+            <Tabla columnas={[{ texto: 'Método', orden: 'nombre' }, { texto: 'Titular', ocultarMovil: true }, { texto: 'Cuenta PUC', ocultarMovil: true, orden: 'cuenta' }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((m) => (
                 <FilaTabla key={m.id} seleccionada={modo !== 'nuevo' && actual?.id === m.id} alElegir={() => elegir(m.id)}>
                   <Celda>
@@ -39,6 +63,8 @@ export function MetodosPago() {
                 </FilaTabla>
               ))}
             </Tabla>
+            <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="métodos" />
+            </>
           )}
         </TarjetaLista>
       }

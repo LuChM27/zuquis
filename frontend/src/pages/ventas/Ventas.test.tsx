@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
 import type { Venta } from '../../lib/tipos'
@@ -35,7 +36,7 @@ const VENTA: Venta = {
 }
 let urls: string[] = []
 
-function montar() {
+function montar(ruta = '/ventas?venta=v1') {
   urls = []
   vi.stubGlobal(
     'fetch',
@@ -56,7 +57,7 @@ function montar() {
     adoptar: async () => {},
     puede: () => true,
   }
-  const router = createMemoryRouter([{ path: '/ventas', element: <Ventas /> }], { initialEntries: ['/ventas?venta=v1'] })
+  const router = createMemoryRouter([{ path: '/ventas', element: <Ventas /> }], { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextoSesion.Provider value={sesion}>
@@ -80,5 +81,64 @@ describe('Ventas', () => {
     expect(await screen.findByText('Cómo pagó')).toBeInTheDocument()
     expect(screen.queryByText('Cobrado por método')).not.toBeInTheDocument()
     expect(urls.some((u) => u.startsWith('/api/v1/ventas/resumen'))).toBe(false)
+  })
+})
+
+describe('Ventas: buscar, filtrar y ordenar en el servidor', () => {
+  beforeEach(() => {
+    const datos = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => datos.get(k) ?? null,
+      setItem: (k: string, v: string) => void datos.set(k, String(v)),
+      removeItem: (k: string) => void datos.delete(k),
+      key: (i: number) => [...datos.keys()][i] ?? null,
+      get length() {
+        return datos.size
+      },
+    })
+  })
+  const conQ = () => urls.filter((u) => u.includes('q='))
+
+  it('escribir rápido hace una sola petición con el texto final', async () => {
+    montar()
+    await screen.findByText('Cómo pagó')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar venta o cliente' }), 'ana')
+    await waitFor(() => expect(conQ().some((u) => u.includes('q=ana'))).toBe(true))
+    expect(conQ().filter((u) => /q=a(&|$)|q=an(&|$)/.test(u))).toEqual([])
+  })
+
+  it('un número exacto busca esa venta en cualquier día', async () => {
+    montar()
+    await screen.findByText('Cómo pagó')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar venta o cliente' }), '142')
+    await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/ventas?numero=142'))).toBe(true))
+  })
+
+  it('un enlace con ?numero= (desde un encargo) abre esa venta', async () => {
+    montar('/ventas?numero=142')
+    await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/ventas?numero=142'))).toBe(true))
+    expect(await screen.findByText('Cómo pagó')).toBeInTheDocument()
+  })
+
+  it('el número del enlace pasa al buscador y sale de la dirección', async () => {
+    montar('/ventas?numero=142')
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: 'Buscar venta o cliente' })).toHaveValue('142'))
+  })
+
+  it('cambiar de día vuelve a la primera página', async () => {
+    sessionStorage.setItem('zuquis.lista.ventas', JSON.stringify({ q: '', filtros: { estado: 'todas' }, orden: null, pagina: 3 }))
+    montar('/ventas')
+    await waitFor(() => expect(urls.some((u) => u.includes('page=3'))).toBe(true))
+    fireEvent.change(screen.getByLabelText('Día'), { target: { value: '2026-12-01' } })
+    await waitFor(() => expect(urls.some((u) => u.includes('desde=2026-12-01') && u.includes('page=1'))).toBe(true))
+  })
+
+  it('el filtro y el orden viajan al servidor', async () => {
+    montar()
+    await screen.findByText('Cómo pagó')
+    await userEvent.click(screen.getByRole('button', { name: 'Anuladas' }))
+    await waitFor(() => expect(urls.some((u) => u.includes('estado=anulada'))).toBe(true))
+    await userEvent.click(within(screen.getByRole('columnheader', { name: /Total/ })).getByRole('button'))
+    await waitFor(() => expect(urls.some((u) => u.includes('orden=total'))).toBe(true))
   })
 })

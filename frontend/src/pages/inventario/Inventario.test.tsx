@@ -105,6 +105,18 @@ function montar(permisos: string[] | null = null, ruta = '/inventario') {
   )
 }
 
+beforeEach(() => {
+  const datos = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => void datos.set(k, String(v)),
+    removeItem: (k: string) => void datos.delete(k),
+    key: (i: number) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size
+    },
+  })
+})
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Inventario', () => {
@@ -177,6 +189,18 @@ describe('Inventario', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar insumo' }), 'LECHE')
     expect(screen.queryByText('Harina de trigo', { selector: 'td' })).not.toBeInTheDocument()
     expect(screen.getByText('Leche entera', { selector: 'td' })).toBeInTheDocument()
+  })
+
+  it('filtra las existencias bajo el mínimo y ordena por cantidad', async () => {
+    montar()
+    await screen.findByText('Harina de trigo', { selector: 'td' })
+    await userEvent.click(screen.getByRole('button', { name: 'Bajo el mínimo' }))
+    expect(screen.queryByText('Harina de trigo', { selector: 'td' })).not.toBeInTheDocument()
+    expect(screen.getByText('Leche entera', { selector: 'td' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Todos' }))
+    await userEvent.click(within(screen.getByRole('columnheader', { name: /Hay/ })).getByRole('button'))
+    const nombres = screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    expect(nombres).toEqual(['Leche entera', 'Harina de trigo'])
   })
 
   it('con solo produccion.crear abre en Producción y no pide el stock', async () => {

@@ -20,6 +20,7 @@ from app.modules.clientes.schemas import (
 )
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, paginar
 
 
@@ -113,15 +114,25 @@ def editar(db: Session, ctx: Contexto, cliente_id: uuid.UUID, datos: ClienteEdit
 
 
 def listar(
-    db: Session, ctx: Contexto, params: ParamsPagina, q: str | None, incluir_inactivos: bool
+    db: Session,
+    ctx: Contexto,
+    params: ParamsPagina,
+    q: str | None,
+    estado: str = "activos",
+    orden: str | None = None,
 ) -> tuple[list[Cliente], int]:
-    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id).order_by(Cliente.nombre)
-    if not incluir_inactivos:
-        consulta = consulta.where(Cliente.activo)
+    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id)
+    consulta = ordenar(
+        consulta,
+        orden,
+        {"nombre": Cliente.nombre, "creado_en": Cliente.creado_en},
+        [Cliente.nombre, Cliente.id],
+    )
+    if estado != "todos":
+        consulta = consulta.where(Cliente.activo == (estado == "activos"))
     if q and q.strip():
-        texto = q.strip()
-        filtros = [Cliente.nombre.ilike(f"%{texto}%")]
-        if digitos := re.sub(r"\D", "", texto):
+        filtros = [buscar(q, Cliente.nombre)]
+        if digitos := re.sub(r"\D", "", q):
             filtros.append(Cliente.telefono.like(f"%{digitos}%"))
         consulta = consulta.where(or_(*filtros))
     return paginar(db, consulta, params)

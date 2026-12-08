@@ -3,16 +3,24 @@ import { useState, type FormEvent } from 'react'
 import { useYo } from '../../auth/contexto'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import type { Sede } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { useGuardar, vacioANulo, useSeleccion } from './acciones'
 import { PieFormulario, TarjetaLista } from './comun'
 
 export function Sedes() {
   const sedes = useQuery({ queryKey: ['sedes'], queryFn: () => api<Sede[]>('/sedes') })
   const { sel, version, elegir, fijar } = useSeleccion()
-  const lista = sedes.data ?? []
-  const actual = sel === 'nuevo' ? null : (lista.find((s) => s.id === sel) ?? lista[0] ?? null)
+  const todos = sedes.data ?? []
+  const estado = useVistaLista('sedes', { filtros: { estado: 'activas' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (x) => `${x.nombre} ${x.direccion ?? ''} ${x.telefono ?? ''}`,
+    filtros: { estado: (x, v) => v === 'todas' || x.activa === (v === 'activas') },
+    columnas: [{ campo: 'nombre', valor: (x) => x.nombre }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((s) => s.id === sel) ?? lista[0] ?? null)
   const modo = sel === 'nuevo' || (!actual && sedes.isSuccess) ? 'nuevo' : actual
 
   return (
@@ -22,7 +30,23 @@ export function Sedes() {
           {sedes.isError ? (
             <Aviso>No pudimos cargar las sedes. Recarga la página para intentarlo de nuevo.</Aviso>
           ) : (
-            <Tabla columnas={[{ texto: 'Sede' }, { texto: 'Teléfono', ocultarMovil: true }, { texto: 'Estado' }]}>
+            <>
+            <BarraLista
+              etiqueta="Buscar sede"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activas', texto: 'Activas' },
+                    { valor: 'inactivas', texto: 'Inactivas' },
+                    { valor: 'todas', texto: 'Todas' },
+                  ],
+                },
+              ]}
+            />
+            <Tabla columnas={[{ texto: 'Sede', orden: 'nombre' }, { texto: 'Teléfono', ocultarMovil: true }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((s) => (
                 <FilaTabla key={s.id} seleccionada={modo !== 'nuevo' && actual?.id === s.id} alElegir={() => elegir(s.id)}>
                   <Celda>
@@ -34,6 +58,8 @@ export function Sedes() {
                 </FilaTabla>
               ))}
             </Tabla>
+            <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="sedes" />
+            </>
           )}
         </TarjetaLista>
       }

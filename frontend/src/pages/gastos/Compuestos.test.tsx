@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
 import { ProveedorAvisos } from '../../components/avisos'
 import { Compuestos } from './Compuestos'
-import { PorPagarGastos as PorPagar } from './PorPagar'
+import { PorPagar } from '../porpagar/PorPagar'
 
 const SEDE = { id: 's1', nombre: 'Punto', direccion: null, telefono: null, activa: true }
 const RESPUESTAS: Record<string, unknown> = {
@@ -71,9 +71,9 @@ afterEach(() => vi.unstubAllGlobals())
 describe('Por pagar', () => {
   it('muestra la cuota vencida y la paga desde el banco', async () => {
     montar(<PorPagar />)
-    const vencida = await screen.findByRole('listitem', { name: /Arriendo diciembre · cuota 1 de 5/ })
+    const vencida = (await screen.findAllByText('Arriendo diciembre'))[0].closest('tr')!
     expect(within(vencida).getByText('Vencida')).toBeInTheDocument()
-    await userEvent.click(within(vencida).getByRole('button', { name: /Pagar/ }))
+    await userEvent.click(vencida)
     const dialogo = await screen.findByRole('dialog')
     await userEvent.click(within(dialogo).getByRole('radio', { name: /Del banco/ }))
     await userEvent.click(within(dialogo).getByRole('button', { name: /Pagar \$\s?240\.000/ }))
@@ -83,8 +83,7 @@ describe('Por pagar', () => {
 
   it('liga un gasto que ya se había registrado suelto', async () => {
     montar(<PorPagar />)
-    const vencida = await screen.findByRole('listitem', { name: /cuota 1 de 5/ })
-    await userEvent.click(within(vencida).getByRole('button', { name: /Pagar/ }))
+    await userEvent.click((await screen.findAllByText('Arriendo diciembre'))[0].closest('tr')!)
     const dialogo = await screen.findByRole('dialog')
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Ya estaba registrado como gasto' }))
     await userEvent.click(await within(dialogo).findByRole('button', { name: /Arriendo semana 1/ }))
@@ -96,7 +95,7 @@ describe('Por pagar', () => {
     const antes = RESPUESTAS['/api/v1/gastos-compuestos/por-pagar']
     RESPUESTAS['/api/v1/gastos-compuestos/por-pagar'] = []
     montar(<PorPagar />)
-    expect(await screen.findByText('No hay cuotas por pagar')).toBeInTheDocument()
+    expect(await screen.findByText('Todo está pagado.')).toBeInTheDocument()
     RESPUESTAS['/api/v1/gastos-compuestos/por-pagar'] = antes
   })
 })

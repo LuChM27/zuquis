@@ -1,9 +1,10 @@
 import { ChevronRight } from 'lucide-react'
-import { Celda, FilaTabla, Tabla, Vacio } from '../../components/formulario'
+import { Celda, FilaTabla, Tabla } from '../../components/formulario'
 import { Chip } from '../../components/ui'
 import { unir } from '../../lib/clases'
 import { dec } from '../../lib/decimal'
 import type { StockItem } from '../../lib/tipos'
+import type { Orden } from '../../lib/vistaLista'
 import { cantidadLegible, vencimientoRelativo } from '../../lib/unidades'
 import { ESTADOS, FONDO_FILA } from './comun'
 
@@ -14,13 +15,13 @@ interface Props {
   alElegir: (item: StockItem) => void
   hoy: string
   celular: boolean
+  orden?: Orden | null
+  alOrdenar?: (campo: string) => void
 }
 
 /** Tabla de stock en escritorio; en celular, lista de tarjetas que abren el detalle. */
-export function ListaStock({ items, titulo, seleccionado, alElegir, hoy, celular }: Props) {
-  if (items.length === 0) {
-    return <Vacio>No hay {titulo.toLowerCase()} que mostrar. Revisa la búsqueda o créalos desde la Carta.</Vacio>
-  }
+export function ListaStock({ items, titulo, seleccionado, alElegir, hoy, celular, orden, alOrdenar }: Props) {
+  if (items.length === 0) return null
   if (celular) {
     return (
       <ul aria-label={titulo} className="-mx-1 flex flex-col gap-2.5">
@@ -56,12 +57,14 @@ export function ListaStock({ items, titulo, seleccionado, alElegir, hoy, celular
   return (
     <Tabla
       columnas={[
-        { texto: titulo === 'Insumos' ? 'Insumo' : 'Producto' },
-        { texto: 'Hay', derecha: true },
+        { texto: titulo === 'Insumos' ? 'Insumo' : 'Producto', orden: 'nombre' },
+        { texto: 'Hay', derecha: true, orden: 'hay' },
         { texto: 'Mínimo', derecha: true },
-        { texto: 'Próximo vencimiento' },
+        { texto: 'Próximo vencimiento', orden: 'vence' },
         { texto: 'Estado' },
       ]}
+      orden={orden}
+      alOrdenar={alOrdenar}
     >
       {items.map((s) => (
         <FilaTabla key={s.item_id} seleccionada={s.item_id === seleccionado} alElegir={() => alElegir(s)}>
