@@ -5,10 +5,9 @@ import { useSesion } from '../../auth/contexto'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
 import { Aviso, Selector, Vacio } from '../../components/formulario'
-import { Boton, Campo, Chip, Tarjeta } from '../../components/ui'
+import { Boton, Campo } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
 import { api, ErrorApi } from '../../lib/api'
-import { unir } from '../../lib/clases'
 import type { CuotaPorPagar } from '../../lib/compuestos'
 import { fechaCorta, pesos } from '../../lib/formato'
 import type { FuenteGasto, Gasto, MetodoPago } from '../../lib/tipos'
@@ -19,56 +18,7 @@ import { FUENTES } from './fuentes'
 const fecha = (iso: string) => fechaCorta(new Date(`${iso}T12:00:00`))
 
 /** Cuotas de gastos compuestos vencidas y de los próximos 30 días (#66). */
-export function PorPagarGastos() {
-  const [pagando, setPagando] = useState<CuotaPorPagar | null>(null)
-  const cuotas = useQuery({
-    queryKey: ['gastos-compuestos', 'por-pagar'],
-    queryFn: () => api<CuotaPorPagar[]>('/gastos-compuestos/por-pagar'),
-  })
-
-  return (
-    <Tarjeta>
-      <p className="mb-4 text-[15px] text-cafe-medio">Las cuotas vencidas primero, después las de los próximos 30 días.</p>
-      {cuotas.isPending ? (
-        <p className="text-cafe-medio">Cargando…</p>
-      ) : cuotas.isError ? (
-        <Aviso>No pudimos cargar las cuotas. Recarga la página.</Aviso>
-      ) : cuotas.data.length === 0 ? (
-        <Vacio>No hay cuotas por pagar</Vacio>
-      ) : (
-        <ul className="grid gap-2.5">
-          {cuotas.data.map((c) => {
-            const nombre = `${c.descripcion} · cuota ${c.numero} de ${c.de}`
-            return (
-              <li
-                key={c.cuota_id}
-                aria-label={nombre}
-                className={unir(
-                  'flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border p-3.5',
-                  c.vencida ? 'border-peligro bg-peligro-fondo/40' : 'border-dorado-claro',
-                )}
-              >
-                <div className="min-w-0">
-                  <p className="font-semibold [overflow-wrap:anywhere]">{nombre}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-cafe-medio">
-                    {c.vencida && <Chip tono="peligro">Vencida</Chip>}
-                    <span>{c.vencida ? `Era el ${fecha(c.fecha)}` : `Vence el ${fecha(c.fecha)}`}</span>
-                  </p>
-                </div>
-                <Boton className="h-11 px-4 text-[15px]" onClick={() => setPagando(c)}>
-                  Pagar {pesos(c.pendiente)}
-                </Boton>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {pagando && <DialogoPagarCuota cuota={pagando} alCerrar={() => setPagando(null)} />}
-    </Tarjeta>
-  )
-}
-
-function DialogoPagarCuota({ cuota, alCerrar }: { cuota: CuotaPorPagar; alCerrar: () => void }) {
+export function DialogoPagarCuota({ cuota, alCerrar }: { cuota: CuotaPorPagar; alCerrar: () => void }) {
   const { puede } = useSesion()
   const { avisar } = useAvisos()
   const clienteQuery = useQueryClient()
