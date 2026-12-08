@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -57,6 +57,7 @@ from app.modules.ventas.schemas import (
 from app.shared.dinero import aplicar_porcentaje, costo_linea
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, zona
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, RangoFechas, paginar
 
 if TYPE_CHECKING:
@@ -826,8 +827,19 @@ def listar(
     caja_sesion_id: uuid.UUID | None,
     estado: str | None,
     numero: int | None = None,
+    *,
+    q: str | None = None,
+    orden: str | None = None,
 ) -> tuple[list[VentaSalida], int]:
-    consulta = select(Venta).where(Venta.sede_id == ctx.sede_id).order_by(Venta.numero.desc())
+    consulta = select(Venta).where(Venta.sede_id == ctx.sede_id)
+    consulta = ordenar(
+        consulta,
+        orden,
+        {"numero": Venta.numero, "fecha": Venta.fecha, "total": Venta.total},
+        [Venta.numero.desc()],
+    )
+    if (condicion := buscar(q, cast(Venta.numero, String), Cliente.nombre)) is not None:
+        consulta = consulta.outerjoin(Cliente, Cliente.id == Venta.cliente_id).where(condicion)
     if numero is not None:
         consulta = consulta.where(Venta.numero == numero)
     if caja_sesion_id:

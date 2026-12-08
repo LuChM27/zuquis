@@ -29,6 +29,7 @@ from app.modules.inventario.service import convertir
 from app.shared.dinero import dividir_costo, sumar_pesos
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, hoy
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, RangoFechas, paginar
 
 CAMPOS_PROVEEDOR = ["nombre", "nit_o_cedula", "telefono", "email", "activo"]
@@ -383,13 +384,32 @@ def listar_compras(
     rango: RangoFechas,
     proveedor_id: uuid.UUID | None,
     estado_pago: str | None,
+    *,
+    anulada: bool | None = None,
+    q: str | None = None,
+    orden: str | None = None,
 ) -> tuple[list[CompraSalida], int]:
     consulta = (
         select(Compra)
+        .outerjoin(Proveedor, Proveedor.id == Compra.proveedor_id)
         .where(Compra.sede_id == ctx.sede_id)
         .options(selectinload(Compra.items), selectinload(Compra.pagos))
-        .order_by(Compra.fecha.desc(), Compra.creado_en.desc())
     )
+    consulta = ordenar(
+        consulta,
+        orden,
+        {
+            "fecha": Compra.fecha,
+            "total": Compra.total,
+            "fecha_limite": Compra.fecha_limite_pago,
+            "proveedor": Proveedor.nombre,
+        },
+        [Compra.fecha.desc(), Compra.creado_en.desc()],
+    )
+    if anulada is not None:
+        consulta = consulta.where(Compra.anulada == anulada)
+    if (condicion := buscar(q, Proveedor.nombre, Compra.numero_factura_proveedor)) is not None:
+        consulta = consulta.where(condicion)
     if rango.desde:
         consulta = consulta.where(Compra.fecha >= rango.desde)
     if rango.hasta:

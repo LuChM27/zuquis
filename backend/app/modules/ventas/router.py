@@ -12,6 +12,7 @@ from app.modules.ventas import comprobante, service
 from app.modules.ventas.descuentos import AutorizacionInvalida, contar_intento_fallido
 from app.modules.ventas.schemas import AnulacionEntrada, ResumenVentas, VentaCrear, VentaSalida
 from app.shared.fechas import hoy
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
 from app.shared.pdf import html_a_pdf
 
@@ -53,10 +54,14 @@ def listar_ventas(
     caja_sesion_id: uuid.UUID | None = Query(None),
     estado: Literal["pagada", "anulada"] | None = Query(None),
     numero: int | None = Query(None, ge=1, description="Número de la venta"),
+    q: str | None = Query(None, max_length=100, description="Número de la venta o cliente"),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector_ventas),
     db: Session = Depends(obtener_db),
 ):
-    items, total = service.listar(db, ctx, params, rango, caja_sesion_id, estado, numero)
+    items, total = service.listar(
+        db, ctx, params, rango, caja_sesion_id, estado, numero, q=q, orden=orden.orden
+    )
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 

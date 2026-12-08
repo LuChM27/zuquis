@@ -24,6 +24,7 @@ from app.modules.gastos.schemas import (
     LigarGasto,
     PagoCuota,
 )
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
 
 router = APIRouter(tags=["Gastos"])
@@ -72,10 +73,14 @@ def listar_gastos(
     fuente: Fuente | None = Query(None),
     categoria_id: uuid.UUID | None = Query(None),
     estado: Literal["registrado", "anulado"] | None = Query(None),
+    q: str | None = Query(None, max_length=100, description="Descripción o categoría"),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector),
     db: Session = Depends(obtener_db),
 ):
-    items, total = service.listar(db, ctx, params, rango, fuente, categoria_id, estado)
+    items, total = service.listar(
+        db, ctx, params, rango, fuente, categoria_id, estado, q=q, orden=orden.orden
+    )
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 

@@ -23,6 +23,7 @@ from app.modules.gastos.schemas import CategoriaCrear, CategoriaEditar, GastoCre
 from app.shared.bd import guardar_unico
 from app.shared.errores import Conflicto, NoEncontrado, SinPermiso
 from app.shared.fechas import ahora, hoy
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, RangoFechas, paginar
 
 DUPLICADA = "Ya existe una categoría de gasto con ese nombre."
@@ -206,12 +207,23 @@ def listar(
     fuente: str | None,
     categoria_id: uuid.UUID | None,
     estado: str | None,
+    *,
+    q: str | None = None,
+    orden: str | None = None,
 ) -> tuple[list[GastoSalida], int]:
     consulta = (
         select(Gasto)
+        .join(CategoriaGasto, CategoriaGasto.id == Gasto.categoria_id)
         .where(Gasto.sede_id == ctx.sede_id)
-        .order_by(Gasto.fecha.desc(), Gasto.creado_en.desc())
     )
+    consulta = ordenar(
+        consulta,
+        orden,
+        {"fecha": Gasto.fecha, "monto": Gasto.monto, "categoria": CategoriaGasto.nombre},
+        [Gasto.fecha.desc(), Gasto.creado_en.desc()],
+    )
+    if (condicion := buscar(q, Gasto.descripcion, CategoriaGasto.nombre)) is not None:
+        consulta = consulta.where(condicion)
     # Quien solo registra gastos de caja (cajero) ve los suyos.
     if "gastos.crear" not in ctx.permisos and "reportes.ver" not in ctx.permisos:
         consulta = consulta.where(Gasto.usuario_id == ctx.usuario_id)
