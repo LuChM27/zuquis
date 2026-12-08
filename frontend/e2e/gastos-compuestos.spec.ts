@@ -46,7 +46,8 @@ test('gasto compuesto: arriendo semanal creado y primera cuota pagada desde la c
   await form.getByRole('button', { name: 'Crear gasto compuesto' }).click()
   await expect(page.getByText(`${descripcion}: 5 cuotas creadas.`)).toBeVisible()
 
-  await page.getByRole('tab', { name: 'Por pagar' }).click()
+  // Por pagar tiene su propia pantalla desde la reorganización del menú.
+  await page.goto('/por-pagar')
   const cuota = page.getByRole('listitem', { name: `${descripcion} · cuota 1 de 5` })
   await cuota.getByRole('button', { name: 'Pagar $240.000' }).click()
   const pago = page.getByRole('dialog', { name: `${descripcion} · cuota 1 de 5` })
@@ -54,7 +55,7 @@ test('gasto compuesto: arriendo semanal creado y primera cuota pagada desde la c
   await expect(page.getByText('Pago de $240.000 registrado.')).toBeVisible()
   await expect(page.getByRole('listitem', { name: `${descripcion} · cuota 1 de 5` })).toHaveCount(0)
 
-  await page.getByRole('tab', { name: 'Gastos compuestos' }).click()
+  await page.goto('/gastos?seccion=compuestos')
   const fila = page.getByRole('button', { name: new RegExp(descripcion) })
   await expect(fila).toContainText('Pagado $240.000')
   await expect(fila).toContainText('Falta $960.000')
@@ -63,8 +64,10 @@ test('gasto compuesto: arriendo semanal creado y primera cuota pagada desde la c
 test('por pagar en el celular @celular', async ({ page, request }) => {
   await cajaAbierta(request)
   await ingresar(page)
+  // El enlace viejo lleva a la pantalla propia de Por pagar.
   await page.goto('/gastos?seccion=por-pagar')
-  await expect(page.getByRole('tab', { name: 'Por pagar' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(/\/por-pagar$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Por pagar' })).toBeVisible()
   await expect(page.getByText(/Las cuotas vencidas primero/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 })

@@ -94,7 +94,7 @@ test('registrar producción con vista previa del costo', async ({ page, request 
   await ingresar(page)
   await page.goto('/inventario')
   await page.getByRole('button', { name: 'Registrar producción' }).click()
-  await expect(page).toHaveURL(/seccion=produccion/)
+  await expect(page).toHaveURL(/inventario\?pestana=produccion/)
   await elegir(page, 'Producto', producto.nombre)
   await page.getByLabel('Unidades producidas').fill('12')
 
