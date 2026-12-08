@@ -7,6 +7,7 @@ import { CasillasConBusqueda } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Pildoras, Selector, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
@@ -176,6 +177,7 @@ function DetalleProducto({ producto, categorias }: { producto: Producto; categor
       rotulo="Producto"
       titulo={producto.nombre}
       subtitulo={`${pesos(producto.precio)} · ${TIPOS[producto.tipo].texto.toLowerCase()}`}
+      pie={producto && <BotonBorrar tipo="productos" id={producto.id} nombre={producto.nombre} alBorrado={() => undefined} />}
     >
       <div className="mb-5">
         <Pildoras etiqueta="Qué ver del producto" opciones={opciones} valor={pestana} alCambiar={setPestana} />

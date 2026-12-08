@@ -5,6 +5,7 @@ import { BarraLista, PieLista } from '../../components/BarraLista'
 import { CasillasConBusqueda } from '../../components/Buscador'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import type { Insumo, Proveedor } from '../../lib/tipos'
 import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
@@ -73,7 +74,7 @@ export function Proveedores() {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Proveedor'} titulo={modo === 'nuevo' ? 'Nuevo proveedor' : modo.nombre}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Proveedor'} titulo={modo === 'nuevo' ? 'Nuevo proveedor' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="proveedores" id={modo.id} nombre={modo.nombre} alBorrado={() => undefined} />}>
             {editor ? (
               <FormProveedor key={version} proveedor={modo === 'nuevo' ? null : modo} alGuardar={(p) => fijar(p.id)} />
             ) : (

@@ -132,3 +132,9 @@ describe('Listas de productos, insumos y proveedores', () => {
     expect(filas()).toEqual([expect.stringContaining('Lácteos del Valle')])
   })
 })
+
+it('el detalle de un producto ofrece borrarlo a quien puede', async () => {
+  montar(<Productos />)
+  await screen.findAllByText('Croissant')
+  expect(screen.getByRole('button', { name: 'Borrar' })).toBeInTheDocument()
+})

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Selector, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { dec } from '../../lib/decimal'
 import type { Insumo, Presentacion } from '../../lib/tipos'
@@ -74,7 +75,7 @@ export function FichasInsumos({ inicial }: { inicial?: string }) {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Insumo'} titulo={modo === 'nuevo' ? 'Nuevo insumo' : modo.nombre}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Insumo'} titulo={modo === 'nuevo' ? 'Nuevo insumo' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="insumos" id={modo.id} nombre={modo.nombre} alBorrado={() => undefined} />}>
             <FormInsumo key={`${version}-${modo === 'nuevo' ? 'n' : modo.id}`} insumo={modo === 'nuevo' ? null : modo} alGuardar={(i) => fijar(i.id)} />
           </PanelDetalle>
         ) : null

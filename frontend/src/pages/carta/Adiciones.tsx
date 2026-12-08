@@ -6,6 +6,7 @@ import { CampoDinero } from '../../components/CampoDinero'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Pildoras, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { pesos } from '../../lib/formato'
 import type { Adicion, Producto } from '../../lib/tipos'
@@ -110,6 +111,7 @@ function DetalleAdicion({
       rotulo={adicion ? 'Adición' : 'Nueva'}
       titulo={adicion?.nombre ?? 'Nueva adición'}
       subtitulo={adicion ? pesos(adicion.precio) : undefined}
+      pie={adicion && <BotonBorrar tipo="adiciones" id={adicion.id} nombre={adicion.nombre} alBorrado={() => undefined} />}
     >
       {adicion && (
         <div className="mb-5">

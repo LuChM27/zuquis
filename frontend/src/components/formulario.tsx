@@ -170,11 +170,14 @@ export function PanelDetalle({
   titulo,
   subtitulo,
   children,
+  pie,
 }: {
   rotulo: string
   titulo: ReactNode
   subtitulo?: ReactNode
   children: ReactNode
+  /** Acciones al final del panel, separadas del formulario (p. ej. Borrar). */
+  pie?: ReactNode
 }) {
   return (
     <section className="rounded-tarjeta border-[1.5px] border-dorado-borde bg-blanco p-5">
@@ -182,6 +185,7 @@ export function PanelDetalle({
       <h2 className="mt-1 font-serif text-[32px] leading-[1.1] font-medium break-words">{titulo}</h2>
       {subtitulo && <p className="mt-1.5 text-cafe-medio">{subtitulo}</p>}
       <div className="mt-5">{children}</div>
+      {pie && <div className="mt-6 border-t border-linea pt-4">{pie}</div>}
     </section>
   )
 }
