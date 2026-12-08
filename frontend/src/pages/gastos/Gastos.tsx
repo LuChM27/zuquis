@@ -8,7 +8,9 @@ import { CampoDinero } from '../../components/CampoDinero'
 import { Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Pildoras, Selector, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip, EncabezadoPagina, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
+import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, pesos } from '../../lib/formato'
 import type { CategoriaGasto, FuenteGasto, Gasto, MetodoPago, Pagina } from '../../lib/tipos'
 import { FUENTES } from './fuentes'
@@ -65,15 +67,18 @@ export function Gastos() {
 }
 
 function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: string | null) => void }) {
-  const [fuente, setFuente] = useState<FuenteGasto | ''>('')
-  const [categoria, setCategoria] = useState('')
-  const [pagina, setPagina] = useState(1)
+  const vista = useVistaLista('gastos', { filtros: { fuente: 'todas', estado: 'registrado', categoria: '' } })
+  const { pagina, filtros, orden } = vista.vista
   const categorias = useCategorias()
-  const filtros = `${fuente ? `&fuente=${fuente}` : ''}${categoria ? `&categoria_id=${categoria}` : ''}`
-  const gastos = useQuery({
-    queryKey: ['gastos', pagina, fuente, categoria],
-    queryFn: () => api<Pagina<Gasto>>(`/gastos?page=${pagina}&size=${TAMANO}${filtros}`),
-  })
+  const q = usePausado(vista.vista.q.trim())
+  const consulta = new URLSearchParams({ page: String(pagina), size: String(TAMANO) })
+  if (q) consulta.set('q', q)
+  if (filtros.fuente && filtros.fuente !== 'todas') consulta.set('fuente', filtros.fuente)
+  if (filtros.estado && filtros.estado !== 'todos') consulta.set('estado', filtros.estado)
+  if (filtros.categoria) consulta.set('categoria_id', filtros.categoria)
+  if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
+  const url = `/gastos?${consulta}`
+  const gastos = useQuery({ queryKey: ['gastos', url], queryFn: () => api<Pagina<Gasto>>(url) })
   const paginas = Math.max(1, Math.ceil((gastos.data?.total ?? 0) / TAMANO))
   const actual = gastos.data?.items.find((g) => g.id === elegido)
 
@@ -81,42 +86,48 @@ function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: s
     <ListaDetalle
       lista={
         <Tarjeta>
-          <div className="grid gap-3">
-            <Pildoras
-              etiqueta="Fuente del gasto"
-              opciones={[{ valor: '', texto: 'Todos' }, ...Object.entries(FUENTES).map(([v, f]) => ({ valor: v, texto: f.texto }))]}
-              valor={fuente}
-              alCambiar={(v) => {
-                setFuente(v as FuenteGasto | '')
-                setPagina(1)
-              }}
-            />
+          <BarraLista
+            etiqueta="Buscar gasto o categoría"
+            estado={vista}
+            filtros={[
+              { grupo: 'fuente', etiqueta: 'Fuente', opciones: [{ valor: 'todas', texto: 'Todas' }, ...Object.entries(FUENTES).map(([v, f]) => ({ valor: v, texto: f.texto }))] },
+              {
+                grupo: 'estado',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'registrado', texto: 'Registrados' },
+                  { valor: 'anulado', texto: 'Anulados' },
+                  { valor: 'todos', texto: 'Todos' },
+                ],
+              },
+            ]}
+            acciones={
             <Buscador
               className="max-w-[360px]"
               etiqueta="Categoría"
               ocultarEtiqueta
               placeholder="Todas las categorías"
               opciones={[{ valor: '', texto: 'Todas las categorías' }, ...(categorias.data ?? []).map((c) => ({ valor: c.id, texto: c.nombre }))]}
-              valor={categoria}
-              alCambiar={(v) => {
-                setCategoria(v)
-                setPagina(1)
-              }}
+              valor={filtros.categoria ?? ''}
+              alCambiar={(v) => vista.filtrar('categoria', v)}
             />
-          </div>
+            }
+          />
           <div className="mt-4">
             {gastos.isPending ? (
               <p className="text-cafe-medio">Cargando…</p>
             ) : gastos.data?.items.length === 0 ? (
-              <Vacio>No hay gastos con esos filtros.</Vacio>
+              vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="gastos" /> : <Vacio>Todavía no hay gastos.</Vacio>
             ) : (
               <Tabla
                 columnas={[
-                  { texto: 'Fecha', ocultarMovil: true },
-                  { texto: 'Gasto' },
+                  { texto: 'Fecha', ocultarMovil: true, orden: 'fecha' },
+                  { texto: 'Gasto', orden: 'categoria' },
                   { texto: 'Pagado', ocultarMovil: true },
-                  { texto: 'Valor', derecha: true },
+                  { texto: 'Valor', derecha: true, orden: 'monto' },
                 ]}
+                orden={orden}
+                alOrdenar={vista.ordenar}
               >
                 {gastos.data?.items.map((g) => (
                   <FilaTabla key={g.id} seleccionada={g.id === elegido} alElegir={() => alElegir(g.id)}>
@@ -144,13 +155,13 @@ function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: s
             )}
             {paginas > 1 && (
               <nav aria-label="Páginas" className="mt-4 flex items-center justify-between gap-3">
-                <Boton variante="secundario" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+                <Boton variante="secundario" disabled={pagina <= 1} onClick={() => vista.irA(pagina - 1)}>
                   Anterior
                 </Boton>
                 <p className="text-sm text-cafe-medio">
                   Página {pagina} de {paginas}
                 </p>
-                <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>
+                <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => vista.irA(pagina + 1)}>
                   Siguiente
                 </Boton>
               </nav>
