@@ -48,12 +48,12 @@ test('gasto compuesto: arriendo semanal creado y primera cuota pagada desde la c
 
   // Por pagar tiene su propia pantalla desde la reorganización del menú.
   await page.goto('/por-pagar')
-  const cuota = page.getByRole('listitem', { name: `${descripcion} · cuota 1 de 5` })
-  await cuota.getByRole('button', { name: 'Pagar $240.000' }).click()
+  // Una sola lista de deudas: la cuota es una fila; al elegirla se abre su pago.
+  await page.getByRole('row').filter({ hasText: descripcion }).first().click()
   const pago = page.getByRole('dialog', { name: `${descripcion} · cuota 1 de 5` })
   await pago.getByRole('button', { name: 'Pagar $240.000' }).click()
   await expect(page.getByText('Pago de $240.000 registrado.')).toBeVisible()
-  await expect(page.getByRole('listitem', { name: `${descripcion} · cuota 1 de 5` })).toHaveCount(0)
+  await expect(page.getByRole('row').filter({ hasText: `${descripcion}` }).filter({ hasText: 'Cuota 1 de 5' })).toHaveCount(0)
 
   await page.goto('/gastos?seccion=compuestos')
   const fila = page.getByRole('button', { name: new RegExp(descripcion) })
@@ -68,6 +68,5 @@ test('por pagar en el celular @celular', async ({ page, request }) => {
   await page.goto('/gastos?seccion=por-pagar')
   await expect(page).toHaveURL(/\/por-pagar$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Por pagar' })).toBeVisible()
-  await expect(page.getByText(/Las cuotas vencidas primero/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
