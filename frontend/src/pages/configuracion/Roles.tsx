@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type FormEvent } from 'react'
 import { AreaTexto, Aviso, Casilla, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import { MODULOS, type Permiso, type Rol } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { useGuardar, vacioANulo, useSeleccion } from './acciones'
 import { PieFormulario, TarjetaLista } from './comun'
 
@@ -12,8 +14,14 @@ export function Roles() {
   const permisos = useQuery({ queryKey: ['permisos'], queryFn: () => api<Permiso[]>('/permisos'), staleTime: Infinity })
   const { sel, version, elegir, fijar } = useSeleccion()
 
-  const lista = roles.data ?? []
-  const actual = sel === 'nuevo' ? null : (lista.find((r) => r.id === sel) ?? lista[0] ?? null)
+  const todos = roles.data ?? []
+  const estado = useVistaLista('roles', { filtros: { estado: 'activos' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (x) => `${x.nombre} ${x.descripcion ?? ''}`,
+    filtros: { estado: (x, v) => v === 'todos' || x.activo === (v === 'activos') },
+    columnas: [{ campo: 'nombre', valor: (x) => x.nombre }, { campo: 'usuarios', valor: (x) => x.usuarios }],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((r) => r.id === sel) ?? lista[0] ?? null)
   const modo = sel === 'nuevo' || (!actual && roles.isSuccess) ? 'nuevo' : actual
 
   return (
@@ -23,7 +31,23 @@ export function Roles() {
           {roles.isError ? (
             <Aviso>No pudimos cargar los roles. Recarga la página para intentarlo de nuevo.</Aviso>
           ) : (
-            <Tabla columnas={[{ texto: 'Rol' }, { texto: 'Permisos', derecha: true, ocultarMovil: true }, { texto: 'Usuarios', derecha: true }, { texto: 'Estado' }]}>
+            <>
+            <BarraLista
+              etiqueta="Buscar rol"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
+            />
+            <Tabla columnas={[{ texto: 'Rol', orden: 'nombre' }, { texto: 'Permisos', derecha: true, ocultarMovil: true }, { texto: 'Usuarios', derecha: true, orden: 'usuarios' }, { texto: 'Estado' }]} orden={estado.vista.orden} alOrdenar={estado.ordenar}>
               {lista.map((r) => (
                 <FilaTabla key={r.id} seleccionada={modo !== 'nuevo' && actual?.id === r.id} alElegir={() => elegir(r.id)}>
                   <Celda>
@@ -36,6 +60,8 @@ export function Roles() {
                 </FilaTabla>
               ))}
             </Tabla>
+            <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="roles" />
+            </>
           )}
         </TarjetaLista>
       }

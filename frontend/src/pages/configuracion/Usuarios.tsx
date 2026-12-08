@@ -3,11 +3,15 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useYo } from '../../auth/contexto'
 import { Aviso, Casilla, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
 import { fechaCorta, hora } from '../../lib/formato'
 import type { Asignacion, Rol, Sede, Usuario } from '../../lib/tipos'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { useGuardar, useSeleccion } from './acciones'
 import { PieFormulario, TarjetaLista } from './comun'
+
+const ESTADO_USUARIO = (u: Usuario) => (u.bloqueado ? 'bloqueados' : u.activo ? 'activos' : 'inactivos')
 
 export function Usuarios() {
   const usuarios = useQuery({ queryKey: ['usuarios'], queryFn: () => api<Usuario[]>('/usuarios') })
@@ -15,8 +19,18 @@ export function Usuarios() {
   const sedes = useQuery({ queryKey: ['sedes'], queryFn: () => api<Sede[]>('/sedes') })
   const { sel, version, elegir, fijar } = useSeleccion()
 
-  const lista = usuarios.data ?? []
-  const actual = sel === 'nuevo' ? null : (lista.find((u) => u.id === sel) ?? lista[0] ?? null)
+  const todos = usuarios.data ?? []
+  const estado = useVistaLista('usuarios', { filtros: { estado: 'activos' } })
+  const lista = filtrarOrdenar(todos, estado.vista, {
+    texto: (u) => `${u.nombre} ${u.email}`,
+    filtros: { estado: (u, v) => v === 'todos' || ESTADO_USUARIO(u) === v },
+    columnas: [
+      { campo: 'nombre', valor: (u) => u.nombre },
+      { campo: 'rol', valor: (u) => u.roles[0]?.rol_nombre ?? null },
+      { campo: 'acceso', valor: (u) => u.ultimo_acceso },
+    ],
+  })
+  const actual = sel === 'nuevo' ? null : (todos.find((u) => u.id === sel) ?? lista[0] ?? null)
   const modo = sel === 'nuevo' || (!actual && usuarios.isSuccess) ? 'nuevo' : actual
 
   return (
@@ -26,7 +40,28 @@ export function Usuarios() {
           {usuarios.isError ? (
             <Aviso>No pudimos cargar los usuarios. Recarga la página para intentarlo de nuevo.</Aviso>
           ) : (
-            <Tabla columnas={[{ texto: 'Usuario' }, { texto: 'Rol' , ocultarMovil: true }, { texto: 'Último acceso', ocultarMovil: true }, { texto: 'Estado' }]}>
+            <>
+            <BarraLista
+              etiqueta="Buscar usuario"
+              estado={estado}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'bloqueados', texto: 'Bloqueados' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
+            />
+            <Tabla
+              columnas={[{ texto: 'Usuario', orden: 'nombre' }, { texto: 'Rol', ocultarMovil: true, orden: 'rol' }, { texto: 'Último acceso', ocultarMovil: true, orden: 'acceso' }, { texto: 'Estado' }]}
+              orden={estado.vista.orden}
+              alOrdenar={estado.ordenar}
+            >
               {lista.map((u) => (
                 <FilaTabla key={u.id} seleccionada={modo !== 'nuevo' && actual?.id === u.id} alElegir={() => elegir(u.id)}>
                   <Celda>
@@ -45,8 +80,10 @@ export function Usuarios() {
                 </FilaTabla>
               ))}
             </Tabla>
+            <PieLista mostrados={lista.length} total={todos.length} estado={estado} nombre="usuarios" />
+            </>
           )}
-          {usuarios.isSuccess && lista.length === 0 && <Vacio>Aún no hay usuarios.</Vacio>}
+          {usuarios.isSuccess && todos.length === 0 && <Vacio>Aún no hay usuarios.</Vacio>}
         </TarjetaLista>
       }
       detalle={
