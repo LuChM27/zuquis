@@ -156,6 +156,22 @@ El plan define, tabla por tabla, los filtros y columnas ordenables. Guía mínim
 - Deudas: Vencidas / Por vencer; en Por pagar también por origen (Compra / Gasto).
 - Columnas de dinero y fecha siempre ordenables.
 
+### Hecho en la Entrega 2 (07/12/2026)
+
+- Componentes comunes: `useVistaLista` (recuerda búsqueda, filtros, orden y página en
+  `sessionStorage`, se borra al iniciar o cerrar sesión y al cambiar de cajero), `BarraLista`,
+  `PieLista` y `Tabla` con encabezados ordenables (`aria-sort`).
+- Servidor: `app/shared/listas.py` (`ordenar` con vacíos al final y textos sin tildes, `buscar`
+  sin tildes ni mayúsculas, comodines escapados). `q`/`orden`/filtros en ventas, compras, gastos,
+  clientes, producciones, cierres y movimientos.
+- Pantallas: configuración (usuarios, roles, sedes, métodos, categorías de gasto), carta
+  (productos, adiciones), inventario (existencias, fichas, producción, movimientos), proveedores,
+  clientes, ventas, compras, gastos, cierres, por pagar (lista única con origen), movimientos del
+  turno y tablas de reportes.
+- Excepciones: categorías de la carta (se ordenan arrastrando), domicilios del día (ya tienen sus
+  filtros), movimientos de inventario sin orden por columna (libro cronológico), cierres sin
+  buscador.
+
 ---
 
 ## Entrega 3 — Borrar
