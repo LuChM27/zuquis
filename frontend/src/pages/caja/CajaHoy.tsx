@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useSesion } from '../../auth/contexto'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
 import { Celda, Selector, Tabla, Vacio } from '../../components/formulario'
@@ -12,6 +13,7 @@ import { unir } from '../../lib/clases'
 import { hora, pesos } from '../../lib/formato'
 import type { MetodoPago, MovimientoCaja } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
+import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { FormAbrirCaja } from './AbrirCaja'
 import { ResumenDia } from './ResumenDia'
 import { TIPOS_MOVIMIENTO } from './textos'
@@ -26,6 +28,7 @@ export function CajaHoy({ alCerrar }: { alCerrar: () => void }) {
     enabled: !!caja.data?.abierta,
   })
   const [manual, setManual] = useState<'entrada_manual' | 'salida_manual' | null>(null)
+  const vista = useVistaLista('movimientos-turno', { filtros: { sentido: 'todos' } })
 
   if (caja.isPending) return <p className="text-cafe-medio">Cargando…</p>
   if (!caja.data?.abierta || !caja.data.sesion) {
@@ -45,7 +48,15 @@ export function CajaHoy({ alCerrar }: { alCerrar: () => void }) {
   }
 
   const sesion = caja.data.sesion
-  const lista = [...(movimientos.data ?? [])].reverse()
+  const todos = [...(movimientos.data ?? [])].reverse()
+  const lista = filtrarOrdenar(todos, vista.vista, {
+    texto: (m) => `${TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo} ${m.motivo ?? ''} ${m.usuario ?? ''} ${m.metodo ?? ''}`,
+    filtros: { sentido: (m, v) => v === 'todos' || (v === 'entradas' ? m.monto >= 0 : m.monto < 0) },
+    columnas: [
+      { campo: 'hora', valor: (m) => m.fecha },
+      { campo: 'valor', valor: (m) => m.monto },
+    ],
+  })
   return (
     <>
       {['ventas.crear', 'ventas.anular', 'reportes.ver'].some(puede) && <ResumenDia dia={hoyIso()} />}
@@ -67,16 +78,35 @@ export function CajaHoy({ alCerrar }: { alCerrar: () => void }) {
             )}
           </div>
           <div className="mt-4">
-            {lista.length === 0 ? (
+            {todos.length > 0 && (
+              <BarraLista
+                etiqueta="Buscar movimiento"
+                estado={vista}
+                filtros={[
+                  {
+                    grupo: 'sentido',
+                    etiqueta: 'Sentido',
+                    opciones: [
+                      { valor: 'todos', texto: 'Todos' },
+                      { valor: 'entradas', texto: 'Entradas' },
+                      { valor: 'salidas', texto: 'Salidas' },
+                    ],
+                  },
+                ]}
+              />
+            )}
+            {todos.length === 0 ? (
               <Vacio>Todavía no hay movimientos: las ventas, gastos y pagos que salgan de la caja aparecen aquí.</Vacio>
             ) : (
               <Tabla
                 columnas={[
-                  { texto: 'Hora' },
+                  { texto: 'Hora', orden: 'hora' },
                   { texto: 'Movimiento' },
                   { texto: 'Método', ocultarMovil: true },
-                  { texto: 'Valor', derecha: true },
+                  { texto: 'Valor', derecha: true, orden: 'valor' },
                 ]}
+                orden={vista.vista.orden}
+                alOrdenar={vista.ordenar}
               >
                 {lista.map((m) => (
                   <tr key={m.id} className="border-b border-linea last:border-b-0">
@@ -95,6 +125,7 @@ export function CajaHoy({ alCerrar }: { alCerrar: () => void }) {
                 ))}
               </Tabla>
             )}
+            {todos.length > 0 && <PieLista mostrados={lista.length} total={todos.length} estado={vista} nombre="movimientos" />}
           </div>
         </Tarjeta>
 

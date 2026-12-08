@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
 import type { EstadoCaja, ResumenVentas } from '../../lib/tipos'
@@ -24,6 +25,10 @@ const RESUMEN: ResumenVentas = {
   por_metodo: [{ metodo_pago_id: 'm1', metodo: 'Efectivo', monto: 47000 }],
   productos: [],
 }
+const MOVS = [
+  { id: 'm1', caja_sesion_id: 'c1', tipo: 'venta', metodo_pago_id: 'e', metodo: 'Efectivo', monto: 12000, referencia_tipo: null, referencia_id: null, motivo: null, usuario: 'Ana', fecha: '2026-12-05T14:00:00Z' },
+  { id: 'm2', caja_sesion_id: 'c1', tipo: 'salida_manual', metodo_pago_id: 'e', metodo: 'Efectivo', monto: -5000, referencia_tipo: null, referencia_id: null, motivo: 'Hielo', usuario: 'Ana', fecha: '2026-12-05T15:00:00Z' },
+]
 let urls: string[] = []
 
 function montar(permisos: string[], caja: EstadoCaja) {
@@ -32,7 +37,7 @@ function montar(permisos: string[], caja: EstadoCaja) {
     'fetch',
     vi.fn(async (url: string) => {
       urls.push(url)
-      const cuerpo = url === '/api/v1/caja/actual' ? caja : url.startsWith('/api/v1/ventas/resumen') ? RESUMEN : []
+      const cuerpo = url === '/api/v1/caja/actual' ? caja : url.startsWith('/api/v1/ventas/resumen') ? RESUMEN : url === '/api/v1/caja/actual/movimientos' ? MOVS : []
       return new Response(JSON.stringify(cuerpo), { status: 200 })
     }),
   )
@@ -74,5 +79,22 @@ describe('Caja de hoy', () => {
     expect(await screen.findByText('Movimientos del turno')).toBeInTheDocument()
     expect(screen.queryByText('Cobrado por método')).not.toBeInTheDocument()
     expect(urls.some((u) => u.startsWith('/api/v1/ventas/resumen'))).toBe(false)
+  })
+  it('los movimientos del turno se filtran por entradas y salidas', async () => {
+    const datos = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => datos.get(k) ?? null,
+      setItem: (k: string, v: string) => void datos.set(k, String(v)),
+      removeItem: (k: string) => void datos.delete(k),
+      key: (i: number) => [...datos.keys()][i] ?? null,
+      get length() {
+        return datos.size
+      },
+    })
+    montar(['caja.movimientos'], ABIERTA)
+    await screen.findByText('Hielo · Ana')
+    await userEvent.click(screen.getByRole('button', { name: 'Salidas' }))
+    expect(screen.queryByText('Venta')).not.toBeInTheDocument()
+    expect(screen.getByText('Hielo · Ana')).toBeInTheDocument()
   })
 })
