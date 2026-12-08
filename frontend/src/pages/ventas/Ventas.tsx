@@ -56,7 +56,13 @@ export function Ventas() {
           </>
         }
       />
-      <ListaVentas dia={dia} elegida={elegida} alElegir={(id) => fijar({ venta: id })} />
+      <ListaVentas
+        dia={dia}
+        numeroEnlace={params.get('numero')}
+        alQuitarNumero={() => fijar({ numero: null })}
+        elegida={elegida}
+        alElegir={(id) => fijar({ venta: id })}
+      />
     </>
   )
 }
@@ -65,10 +71,26 @@ export function Ventas() {
  * Ventas del día con buscador, filtros y orden en el servidor. Un número exacto busca esa venta
  * en cualquier día (como el antiguo "Buscar por número").
  */
-function ListaVentas({ dia, elegida, alElegir }: { dia: string; elegida?: string; alElegir: (id: string) => void }) {
-  const estado = useVistaLista('ventas', { filtros: { estado: 'todas' } })
+function ListaVentas({
+  dia,
+  numeroEnlace,
+  alQuitarNumero,
+  elegida,
+  alElegir,
+}: {
+  dia: string
+  /** ?numero= de un enlace (por ejemplo desde un encargo): manda sobre la búsqueda recordada. */
+  numeroEnlace: string | null
+  alQuitarNumero: () => void
+  elegida?: string
+  alElegir: (id: string) => void
+}) {
+  const recordada = useVistaLista('ventas', { filtros: { estado: 'todas' } })
+  // Al escribir en el buscador se deja de lado el número que traía el enlace.
+  const estado = { ...recordada, buscar: (q: string) => (alQuitarNumero(), recordada.buscar(q)) }
   const { pagina, filtros, orden } = estado.vista
-  const q = usePausado(estado.vista.q.trim())
+  const escrito = usePausado(estado.vista.q.trim())
+  const q = numeroEnlace && /^\d+$/.test(numeroEnlace) ? numeroEnlace : escrito
   const esNumero = /^\d+$/.test(q)
   const consulta = new URLSearchParams()
   if (esNumero) consulta.set('numero', q)

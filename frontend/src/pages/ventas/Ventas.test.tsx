@@ -36,7 +36,7 @@ const VENTA: Venta = {
 }
 let urls: string[] = []
 
-function montar() {
+function montar(ruta = '/ventas?venta=v1') {
   urls = []
   vi.stubGlobal(
     'fetch',
@@ -57,7 +57,7 @@ function montar() {
     adoptar: async () => {},
     puede: () => true,
   }
-  const router = createMemoryRouter([{ path: '/ventas', element: <Ventas /> }], { initialEntries: ['/ventas?venta=v1'] })
+  const router = createMemoryRouter([{ path: '/ventas', element: <Ventas /> }], { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextoSesion.Provider value={sesion}>
@@ -112,6 +112,12 @@ describe('Ventas: buscar, filtrar y ordenar en el servidor', () => {
     await screen.findByText('Cómo pagó')
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar venta o cliente' }), '142')
     await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/ventas?numero=142'))).toBe(true))
+  })
+
+  it('un enlace con ?numero= (desde un encargo) abre esa venta', async () => {
+    montar('/ventas?numero=142')
+    await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/ventas?numero=142'))).toBe(true))
+    expect(await screen.findByText('Cómo pagó')).toBeInTheDocument()
   })
 
   it('el filtro y el orden viajan al servidor', async () => {
