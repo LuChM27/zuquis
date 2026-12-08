@@ -48,22 +48,39 @@ const RESPUESTAS: Record<string, unknown> = {
   ),
   '/api/v1/insumos/leche/lotes': [lote('l3', { cantidad_inicial: '6000.0000', cantidad_disponible: '2000.0000', costo_unitario: '4.500000', se_usa_primero: true })],
   '/api/v1/insumos/leche/recetas': [],
+  '/api/v1/productos?tipo=lote': [],
+  '/api/v1/producciones?page=1&size=50': { items: [], total: 0, page: 1, size: 50 },
+  '/api/v1/insumos?incluir_inactivos=true': [
+    {
+      id: 'harina',
+      nombre: 'Harina de trigo',
+      unidad_base: 'g',
+      stock_minimo: '5000',
+      dias_alerta_vencimiento: null,
+      activo: true,
+      presentaciones: [{ id: 'pr1', nombre: 'Bulto 50 kg', factor: '50000.0000', activa: true }],
+    },
+    { id: 'leche', nombre: 'Leche entera', unidad_base: 'ml', stock_minimo: '6000', dias_alerta_vencimiento: null, activo: true, presentaciones: [] },
+  ],
 }
 
-const sesion: Sesion = {
-  estado: {
-    tipo: 'autenticado',
-    yo: { usuario: { id: 'u1', nombre: 'Admin', email: 'a@z.co' }, sede: SEDE, sedes: [SEDE], roles: [], permisos: [] },
-  },
-  iniciar: async () => {},
-  cerrar: async () => {},
-  adoptar: async () => {},
-  puede: () => true,
+function sesionCon(permisos: string[] | null): Sesion {
+  return {
+    estado: {
+      tipo: 'autenticado',
+      yo: { usuario: { id: 'u1', nombre: 'Admin', email: 'a@z.co' }, sede: SEDE, sedes: [SEDE], roles: [], permisos: permisos ?? [] },
+    },
+    iniciar: async () => {},
+    cerrar: async () => {},
+    adoptar: async () => {},
+    // null = todos los permisos (administrador).
+    puede: (p) => permisos === null || permisos.includes(p),
+  }
 }
 
 let peticiones: { url: string; init?: RequestInit }[] = []
 
-function montar() {
+function montar(permisos: string[] | null = null, ruta = '/inventario') {
   peticiones = []
   vi.stubGlobal(
     'fetch',
@@ -78,10 +95,10 @@ function montar() {
       return new Response(JSON.stringify(RESPUESTAS[url] ?? {}), { status: 200 })
     }),
   )
-  const router = createMemoryRouter([{ path: '/inventario', element: <Inventario /> }], { initialEntries: ['/inventario'] })
+  const router = createMemoryRouter([{ path: '/inventario', element: <Inventario /> }], { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ContextoSesion.Provider value={sesion}>
+      <ContextoSesion.Provider value={sesionCon(permisos)}>
         <RouterProvider router={router} />
       </ContextoSesion.Provider>
     </QueryClientProvider>,
@@ -160,5 +177,52 @@ describe('Inventario', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar insumo' }), 'LECHE')
     expect(screen.queryByText('Harina de trigo', { selector: 'td' })).not.toBeInTheDocument()
     expect(screen.getByText('Leche entera', { selector: 'td' })).toBeInTheDocument()
+  })
+
+  it('con solo produccion.crear abre en Producción y no pide el stock', async () => {
+    montar(['produccion.crear'])
+    expect(await screen.findByRole('tab', { name: 'Producción' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: /Insumos/ })).not.toBeInTheDocument()
+    expect(peticiones.some((p) => p.url.startsWith('/api/v1/inventario/stock'))).toBe(false)
+    expect(peticiones.some((p) => p.url.startsWith('/api/v1/inventario/resumen'))).toBe(false)
+  })
+
+  it('con solo insumos.gestionar ve las fichas de insumos', async () => {
+    montar(['insumos.gestionar'])
+    expect(await screen.findByRole('tab', { name: 'Fichas de insumos' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByLabelText('Unidad base')).toBeInTheDocument()
+  })
+
+  it('el botón Registrar producción abre la pestaña de producción', async () => {
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar producción' }))
+    expect(await screen.findByRole('tab', { name: 'Producción' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('Editar ficha lleva a la ficha del insumo elegido', async () => {
+    montar()
+    await userEvent.click((await screen.findByText('Leche entera', { selector: 'td' })).closest('tr')!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }))
+    expect(await screen.findByRole('tab', { name: 'Fichas de insumos' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Leche entera')
+  })
+
+  it('al cambiar la unidad del insumo, las presentaciones hablan de la nueva unidad', async () => {
+    montar(['insumos.gestionar'], '/inventario?pestana=fichas&insumo=harina')
+    expect(await screen.findByText('= 50 kg')).toBeInTheDocument()
+    expect(screen.getByLabelText('Trae (g)')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Unidad base'), 'ml')
+    expect(screen.getByLabelText('Trae (ml)')).toBeInTheDocument()
+    expect(screen.getByText('= 50 L')).toBeInTheDocument()
+    expect(screen.getByText(/Cambiaste la unidad de g a ml/)).toBeInTheDocument()
+  })
+
+  it('en el celular, Editar ficha cierra la hoja del detalle', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    montar()
+    await userEvent.click(await screen.findByText('Leche entera'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }))
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Leche entera')
+    expect(screen.queryByRole('button', { name: 'Editar ficha' })).not.toBeInTheDocument()
   })
 })

@@ -9,8 +9,8 @@ export type Seleccion = string | 'nuevo' | null
  * Selección de la lista + versión del formulario. El formulario se reinicia solo cuando se
  * elige otra fila o "Nuevo"; al guardar se conserva (y con él el aviso "Cambios guardados").
  */
-export function useSeleccion() {
-  const [sel, setSel] = useState<Seleccion>(null)
+export function useSeleccion(inicial: Seleccion = null) {
+  const [sel, setSel] = useState<Seleccion>(inicial)
   const [version, setVersion] = useState(0)
   return {
     sel,

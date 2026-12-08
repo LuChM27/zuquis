@@ -4,17 +4,15 @@ import { Pildoras } from '../../components/formulario'
 import { EncabezadoPagina } from '../../components/ui'
 import { Adiciones } from './Adiciones'
 import { Categorias } from './Categorias'
-import { Insumos } from './Insumos'
 import { Productos } from './Productos'
 
-type Seccion = 'productos' | 'categorias' | 'adiciones' | 'insumos'
+type Seccion = 'productos' | 'categorias' | 'adiciones'
 
 /** Quien edita recetas (Producción) ve productos y adiciones para llegar a ellas. */
 const SECCIONES: { valor: Seccion; texto: string; permisos: string[] }[] = [
   { valor: 'productos', texto: 'Productos y recetas', permisos: ['carta.editar', 'recetas.editar'] },
   { valor: 'categorias', texto: 'Categorías', permisos: ['carta.editar'] },
   { valor: 'adiciones', texto: 'Adiciones', permisos: ['carta.editar', 'recetas.editar'] },
-  { valor: 'insumos', texto: 'Insumos', permisos: ['insumos.gestionar'] },
 ]
 
 export function Carta() {
@@ -37,7 +35,6 @@ export function Carta() {
       {actual?.valor === 'productos' && <Productos />}
       {actual?.valor === 'categorias' && <Categorias />}
       {actual?.valor === 'adiciones' && <Adiciones />}
-      {actual?.valor === 'insumos' && <Insumos />}
     </>
   )
 }

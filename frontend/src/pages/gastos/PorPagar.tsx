@@ -19,7 +19,7 @@ import { FUENTES } from './fuentes'
 const fecha = (iso: string) => fechaCorta(new Date(`${iso}T12:00:00`))
 
 /** Cuotas de gastos compuestos vencidas y de los próximos 30 días (#66). */
-export function PorPagar() {
+export function PorPagarGastos() {
   const [pagando, setPagando] = useState<CuotaPorPagar | null>(null)
   const cuotas = useQuery({
     queryKey: ['gastos-compuestos', 'por-pagar'],

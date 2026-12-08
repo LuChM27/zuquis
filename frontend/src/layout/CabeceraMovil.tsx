@@ -81,7 +81,7 @@ export function CabeceraMovil() {
             <div className="mt-[23px] min-h-0 flex-1 overflow-y-auto">
               <NavegacionPrincipal alElegir={() => setAbierto(false)} />
             </div>
-            <TarjetaUsuario enCelular />
+            <TarjetaUsuario />
           </div>
         </div>
       )}

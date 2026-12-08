@@ -19,12 +19,15 @@ export function Detalle({
   alVerKardex,
   alMerma,
   alAjuste,
+  alEditarFicha,
 }: {
   item: StockItem
   hoy: string
   alVerKardex: () => void
   alMerma: () => void
   alAjuste: () => void
+  /** Solo para insumos y con permiso de gestionarlos. */
+  alEditarFicha?: () => void
 }) {
   const { puede } = useSesion()
   const lotes = useQuery({
@@ -59,6 +62,11 @@ export function Detalle({
         <Boton variante="secundario" onClick={alVerKardex}>
           Ver kardex
         </Boton>
+        {alEditarFicha && (
+          <Boton variante="secundario" onClick={alEditarFicha}>
+            Editar ficha
+          </Boton>
+        )}
         {puede('inventario.merma') && (
           <Boton variante="secundario" onClick={alMerma}>
             Registrar merma

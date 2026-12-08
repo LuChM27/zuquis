@@ -17,9 +17,8 @@ import { useImagen } from '../carta/utilidades'
 import { useCaja } from '../caja/usarCaja'
 import { CategoriasGasto } from './CategoriasGasto'
 import { Compuestos } from './Compuestos'
-import { PorPagar } from './PorPagar'
 
-type Seccion = 'gastos' | 'por-pagar' | 'compuestos' | 'categorias'
+type Seccion = 'gastos' | 'compuestos' | 'categorias'
 
 const TAMANO = 20
 
@@ -30,7 +29,7 @@ export function Gastos() {
   const categoriasVisibles = puede('config.editar')
   const pedida = params.get('seccion')
   const seccion: Seccion =
-    pedida === 'por-pagar' || pedida === 'compuestos' ? pedida : categoriasVisibles && pedida === 'categorias' ? 'categorias' : 'gastos'
+    pedida === 'compuestos' ? pedida : categoriasVisibles && pedida === 'categorias' ? 'categorias' : 'gastos'
 
   return (
     <>
@@ -51,7 +50,6 @@ export function Gastos() {
           etiqueta="Secciones de gastos"
           opciones={[
             { valor: 'gastos', texto: 'Gastos' },
-            { valor: 'por-pagar', texto: 'Por pagar' },
             { valor: 'compuestos', texto: 'Gastos compuestos' },
             ...(categoriasVisibles ? [{ valor: 'categorias' as const, texto: 'Categorías' }] : []),
           ]}
@@ -60,7 +58,6 @@ export function Gastos() {
         />
       </div>
       {seccion === 'gastos' && <ListaGastos elegido={params.get('gasto') ?? undefined} alElegir={(id) => setParams(id ? { gasto: id } : {})} />}
-      {seccion === 'por-pagar' && <PorPagar />}
       {seccion === 'compuestos' && <Compuestos />}
       {seccion === 'categorias' && <CategoriasGasto />}
     </>

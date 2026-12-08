@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
 import { ProveedorAvisos } from '../../components/avisos'
 import { Compuestos } from './Compuestos'
-import { PorPagar } from './PorPagar'
+import { PorPagarGastos as PorPagar } from './PorPagar'
 
 const SEDE = { id: 's1', nombre: 'Punto', direccion: null, telefono: null, activa: true }
 const RESPUESTAS: Record<string, unknown> = {
