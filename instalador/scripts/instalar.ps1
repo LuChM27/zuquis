@@ -64,10 +64,10 @@ try {
         Write-Host 'Impresora: se configura después.'
     }
     Start-Service ZuquisTareas
-    Aplicar-Tunel -Datos $Datos
 
     Abrir-Firewall -Puerto $puerto -Datos $Datos
     Escribir-Acceso -Programas $Programas -Puerto $puerto
+    Aplicar-TunelSinCortar -Datos $Datos
     Write-Host "Instalación terminada: http://localhost$(if ($puerto -ne 80) { ":$puerto" })"
 } finally {
     Stop-Transcript | Out-Null

@@ -126,6 +126,16 @@ function Aplicar-Tunel([string]$Datos) {
     }
 }
 
+function Aplicar-TunelSinCortar([string]$Datos) {
+    <# Para instalar y actualizar: el túnel es opcional, así que si no arranca se avisa y se sigue
+       (el sistema funciona por la IP); nunca deja a medias la instalación. #>
+    try {
+        Aplicar-Tunel -Datos $Datos
+    } catch {
+        Write-Host "Aviso: el túnel para los celulares no arrancó ($_). El sistema funciona por la red del local; revisa $(Join-Path $Datos 'logs\ZuquisTunel.err.log') y actívalo con «Celulares por internet»."
+    }
+}
+
 function Abrir-Firewall([int]$Puerto, [string]$Datos) {
     <# Celulares de la red del local: solo en redes privadas. Si la red es pública, avisa. #>
     Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue | Remove-NetFirewallRule

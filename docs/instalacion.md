@@ -50,7 +50,8 @@ El túnel gratuito cambia de dirección en cada reinicio. Con un dominio en Clou
    `zuquis.ini`) y copia su token.
 2. En `C:\ProgramData\Zuquis\zuquis.ini` agrega `TUNEL_TOKEN=<token>` y
    `TUNEL_URL=https://local.tudominio.com`, y deja `TUNEL=si`.
-3. Reinicia el servicio **ZuquisTunel** (`services.msc`).
+3. Reinicia los servicios **ZuquisAPI** y **ZuquisTunel** (`services.msc`), o el PC: la API lee
+   `zuquis.ini` solo al arrancar.
 
 Ahí también se puede proteger con Cloudflare Access. cloudflared también permite proteger el túnel
 gratuito con un código por correo (`--allowed-mail`), pero no se usa: cada reinicio pediría

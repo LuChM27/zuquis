@@ -1,6 +1,7 @@
 """Dirección del túnel de Cloudflare para el QR del celular, e IP real detrás del túnel (#70)."""
 
 import asyncio
+import http.client
 from types import SimpleNamespace
 
 import httpx
@@ -20,8 +21,13 @@ def _sin_cache():
     tunel._cache_clear()
 
 
+READY = "http://127.0.0.1:20241/ready"
+QUICKTUNNEL = "http://127.0.0.1:20241/quicktunnel"
+
+
 def _responde(cuerpo: bytes):
-    return lambda url, timeout: cuerpo
+    """cloudflared conectado (/ready da 200) y /quicktunnel responde `cuerpo`."""
+    return lambda url, timeout: b'{"status":200}' if url == READY else cuerpo
 
 
 def test_toma_el_hostname_de_las_metricas(monkeypatch):
@@ -40,7 +46,7 @@ def test_pide_la_pagina_quicktunnel_de_127(monkeypatch):
 
     monkeypatch.setattr(tunel, "_pedir_metricas", pedir)
     tunel.direccion()
-    assert vistas == [("http://127.0.0.1:20241/quicktunnel", 1.0)]
+    assert vistas == [(READY, 1.0), (QUICKTUNNEL, 1.0)]
 
 
 @pytest.mark.parametrize(
@@ -69,24 +75,58 @@ def test_tunel_url_manda_y_se_normaliza(monkeypatch, valor):
         lambda: SimpleNamespace(tunel_url=valor, tunel_metricas="127.0.0.1:20241"),
     )
 
-    def no_consulta(url, timeout):
-        pytest.fail("no debe consultar las métricas")
+    def solo_ready(url, timeout):
+        assert url == READY, "con TUNEL_URL solo se pregunta si el túnel está conectado"
+        return b'{"status":200}'
 
-    monkeypatch.setattr(tunel, "_pedir_metricas", no_consulta)
+    monkeypatch.setattr(tunel, "_pedir_metricas", solo_ready)
     assert tunel.direccion() == "https://local.zuquis.com"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [http.client.BadStatusLine("garbage"), http.client.RemoteDisconnected("x"), RuntimeError("?")],
+)
+def test_cualquier_falla_de_las_metricas_da_none(monkeypatch, error):
+    # Otro programa en el puerto de métricas: el QR no debe caerse (500), solo quedar sin túnel.
+    def falla(url, timeout):
+        raise error
+
+    monkeypatch.setattr(tunel, "_pedir_metricas", falla)
+    assert tunel.direccion() is None
+
+
+@pytest.mark.parametrize("con_url", [False, True])
+def test_sin_conexion_con_cloudflare_da_none(monkeypatch, con_url):
+    """Sin internet, cloudflared sigue dando el hostname viejo pero /ready responde 503
+    (urlopen lo lanza como HTTPError): el QR debe usar la IP."""
+    if con_url:
+        monkeypatch.setattr(
+            tunel,
+            "obtener_config",
+            lambda: SimpleNamespace(tunel_url="local.zuquis.com", tunel_metricas="127.0.0.1:20241"),
+        )
+
+    def pedir(url, timeout):
+        if url == READY:
+            raise OSError("HTTP Error 503: Service Unavailable")
+        return b'{"hostname":"x.trycloudflare.com"}'
+
+    monkeypatch.setattr(tunel, "_pedir_metricas", pedir)
+    assert tunel.direccion() is None
 
 
 def test_guarda_unos_segundos(monkeypatch):
     llamadas = []
 
     def pedir(url, timeout):
-        llamadas.append(1)
-        return b'{"hostname":"x.trycloudflare.com"}'
+        llamadas.append(url)
+        return b'{"status":200}' if url == READY else b'{"hostname":"x.trycloudflare.com"}'
 
     monkeypatch.setattr(tunel, "_pedir_metricas", pedir)
     tunel.direccion()
     tunel.direccion()
-    assert len(llamadas) == 1
+    assert llamadas == [READY, QUICKTUNNEL]
 
 
 def test_acceso_incluye_tunel(cliente, admin, monkeypatch):

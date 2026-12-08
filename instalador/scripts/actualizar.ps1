@@ -73,7 +73,6 @@ try {
             throw 'El sistema no respondió después de actualizar.'
         }
         Start-Service ZuquisTareas
-        Aplicar-Tunel -Datos $Datos
         if (Test-Path (Join-Path $Datos 'agente.ini')) {
             Set-Service ZuquisImpresion -StartupType Automatic
             Start-Service ZuquisImpresion
@@ -82,6 +81,7 @@ try {
         }
         Abrir-Firewall -Puerto $puerto -Datos $Datos
         Escribir-Acceso -Programas $Programas -Puerto $puerto
+        Aplicar-TunelSinCortar -Datos $Datos
         Write-Host "Actualización a $VersionNueva terminada."
     }
 } catch {

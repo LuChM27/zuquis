@@ -2,7 +2,8 @@
 
 El servicio ZuquisTunel corre cloudflared. Con el túnel rápido la dirección cambia en cada
 arranque, y cloudflared la publica en su página de métricas local (/quicktunnel). Con un
-dominio propio, TUNEL_URL la fija. Sin túnel o sin internet: None, y el QR usa la IP.
+dominio propio, TUNEL_URL la fija. Sin túnel o sin internet (/ready no da 200): None, y el
+QR usa la IP.
 """
 
 import json
@@ -30,11 +31,17 @@ def _normalizar(valor: str) -> str:
 
 def _consultar() -> str | None:
     config = obtener_config()
-    if config.tunel_url:
-        return _normalizar(config.tunel_url)
+    base = f"http://{config.tunel_metricas}"
+    # Cualquier falla (cloudflared apagado, otro programa en el puerto, respuesta que no es
+    # HTTP) deja el QR con la IP: nunca un error en /sistema/acceso.
     try:
-        datos = json.loads(_pedir_metricas(f"http://{config.tunel_metricas}/quicktunnel", _TIMEOUT))
-    except (OSError, ValueError):
+        # Sin internet cloudflared sigue dando el hostname viejo, pero /ready responde 503
+        # (urlopen lo lanza): solo se ofrece el túnel si está conectado con Cloudflare.
+        _pedir_metricas(f"{base}/ready", _TIMEOUT)
+        if config.tunel_url:
+            return _normalizar(config.tunel_url)
+        datos = json.loads(_pedir_metricas(f"{base}/quicktunnel", _TIMEOUT))
+    except Exception:  # noqa: BLE001
         return None
     host = datos.get("hostname") if isinstance(datos, dict) else None
     return _normalizar(host) if isinstance(host, str) and host.strip() else None
