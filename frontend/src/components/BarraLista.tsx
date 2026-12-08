@@ -108,3 +108,15 @@ export function PieLista({
     </p>
   )
 }
+
+/** Lista vacía por el filtro de inicio (por ejemplo, "sin anuladas"): dice qué se oculta y ofrece verlo. */
+export function Oculto({ texto, boton, alVer }: { texto: string; boton: string; alVer: () => void }) {
+  return (
+    <div className="py-8 text-center text-cafe-medio">
+      <p>{texto}</p>
+      <button type="button" onClick={alVer} className="mt-2 font-semibold text-fucsia underline underline-offset-4">
+        {boton}
+      </button>
+    </div>
+  )
+}

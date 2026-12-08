@@ -126,7 +126,7 @@ def listar(
         consulta,
         orden,
         {"nombre": Cliente.nombre, "creado_en": Cliente.creado_en},
-        [Cliente.nombre],
+        [Cliente.nombre, Cliente.id],
     )
     if estado != "todos":
         consulta = consulta.where(Cliente.activo == (estado == "activos"))

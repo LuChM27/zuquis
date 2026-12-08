@@ -78,3 +78,11 @@ def test_buscar_escapa_comodines(db, proveedores):
 def test_buscar_vacio_no_filtra():
     assert buscar("  ", Proveedor.nombre) is None
     assert buscar(None, Proveedor.nombre) is None
+
+
+def test_buscar_escapa_guion_bajo_y_barra(db):
+    for nombre in ("Pan_dulce", "Pan dulce", r"Molino\Sur"):
+        db.add(Proveedor(sede_id=SEDE_PRINCIPAL, nombre=nombre))
+    db.flush()
+    assert nombres(db, select(Proveedor).where(buscar("_", Proveedor.nombre))) == ["Pan_dulce"]
+    assert nombres(db, select(Proveedor).where(buscar("\\", Proveedor.nombre))) == [r"Molino\Sur"]

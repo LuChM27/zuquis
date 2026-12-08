@@ -5,7 +5,7 @@ import { Boton, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
-import { ordenApi, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { unir } from '../../lib/clases'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import { abrirPdf } from '../../lib/pdf'
@@ -32,6 +32,7 @@ export function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (
   if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
   const url = `/caja/sesiones?${consulta}`
   const sesiones = useQuery({ queryKey: ['caja', 'sesiones', url], queryFn: () => api<Pagina<SesionResumen>>(url) })
+  usePaginaValida(vista, sesiones.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((sesiones.data?.total ?? 0) / TAMANO))
   return (
     <ListaDetalle

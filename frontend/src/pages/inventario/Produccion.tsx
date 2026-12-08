@@ -3,12 +3,12 @@ import { useState, type FormEvent } from 'react'
 import { useSesion } from '../../auth/contexto'
 import { Dialogo } from '../../components/Dialogo'
 import { Buscador } from '../../components/Buscador'
-import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
+import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
-import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BarraLista, Oculto, PieLista } from '../../components/BarraLista'
 import { api, ErrorApi } from '../../lib/api'
-import { ordenApi, seleccionVisible, usePausado, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, seleccionVisible, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import type { Pagina, Produccion as TProduccion, Producto, VistaPreviaProduccion } from '../../lib/tipos'
@@ -197,6 +197,7 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
   })
   const lista = producciones.data?.items ?? []
   const actual = seleccionVisible(lista, elegida)
+  usePaginaValida(vista, producciones.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((producciones.data?.total ?? 0) / TAMANO))
   return (
     <ListaDetalle
@@ -218,7 +219,7 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
               },
             ]}
           />
-          {producciones.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="producciones" /> : <Vacio>Todavía no se ha registrado ninguna producción.</Vacio>)}
+          {producciones.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="producciones" /> : <Oculto texto="No hay producciones sin anular." boton="Ver también las anuladas" alVer={() => vista.filtrar('anulada', 'todas')} />)}
           {lista.length > 0 && (
             <Tabla
               orden={orden}

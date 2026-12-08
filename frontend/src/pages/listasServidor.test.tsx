@@ -66,6 +66,15 @@ describe('Compras con búsqueda, filtros y orden en el servidor', () => {
   })
 })
 
+describe('Compras con todo anulado', () => {
+  it('dice que no hay compras sin anular y ofrece verlas', async () => {
+    montar(<ListaCompras alElegir={() => {}} />)
+    expect(await screen.findByText('No hay compras sin anular.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ver también las anuladas' }))
+    await waitFor(() => expect(ultima('compras')).not.toContain('anulada='))
+  })
+})
+
 describe('Gastos con búsqueda, filtros y orden en el servidor', () => {
   it('manda la búsqueda, la fuente y el orden por valor', async () => {
     montar(<Gastos />)

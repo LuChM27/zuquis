@@ -258,7 +258,7 @@ def listar(
             "producto": Producto.nombre,
             "cantidad": Produccion.cantidad_producida,
         },
-        [Produccion.fecha.desc()],
+        [Produccion.fecha.desc(), Produccion.id.desc()],
     )
     if anulada is not None:
         consulta = consulta.where(Produccion.anulada == anulada)

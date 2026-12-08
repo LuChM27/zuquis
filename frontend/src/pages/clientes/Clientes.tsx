@@ -6,7 +6,7 @@ import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Chip, Tarjeta } from '../../components/ui'
 import { api } from '../../lib/api'
-import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, pesos } from '../../lib/formato'
 import type { Cliente, HistorialCliente, Pagina } from '../../lib/tipos'
 import { ESTADOS_ENCARGO } from '../encargos/estados'
@@ -27,6 +27,7 @@ export function Clientes() {
   if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
   const url = `/clientes?${consulta}`
   const clientes = useQuery({ queryKey: ['clientes', 'lista', url], queryFn: () => api<Pagina<Cliente>>(url) })
+  usePaginaValida(vista, clientes.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((clientes.data?.total ?? 0) / TAMANO))
 
   return (

@@ -5,12 +5,12 @@ import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Buscador } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
-import { Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Pildoras, Selector, Tabla, Vacio } from '../../components/formulario'
+import { Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Pildoras, Selector, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip, EncabezadoPagina, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
-import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BarraLista, Oculto, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
-import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, pesos } from '../../lib/formato'
 import type { CategoriaGasto, FuenteGasto, Gasto, MetodoPago, Pagina } from '../../lib/tipos'
 import { FUENTES } from './fuentes'
@@ -79,6 +79,7 @@ function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: s
   if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
   const url = `/gastos?${consulta}`
   const gastos = useQuery({ queryKey: ['gastos', url], queryFn: () => api<Pagina<Gasto>>(url) })
+  usePaginaValida(vista, gastos.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((gastos.data?.total ?? 0) / TAMANO))
   const actual = gastos.data?.items.find((g) => g.id === elegido)
 
@@ -117,7 +118,7 @@ function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: s
             {gastos.isPending ? (
               <p className="text-cafe-medio">Cargando…</p>
             ) : gastos.data?.items.length === 0 ? (
-              vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="gastos" /> : <Vacio>Todavía no hay gastos.</Vacio>
+              vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="gastos" /> : <Oculto texto="No hay gastos registrados sin anular." boton="Ver también los anulados" alVer={() => vista.filtrar('estado', 'todos')} />
             ) : (
               <Tabla
                 columnas={[

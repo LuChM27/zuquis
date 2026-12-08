@@ -86,6 +86,13 @@ describe('Por pagar', () => {
     expect(filas()).toEqual(['Compra'])
   })
 
+  it('filtra lo que está por vencer', async () => {
+    montar(['compras.crear', 'gastos.crear'])
+    await screen.findByText('Molinos')
+    await userEvent.click(screen.getByRole('button', { name: 'Por vencer' }))
+    expect(filas()).toEqual(['Cuota'])
+  })
+
   it('ordena por saldo', async () => {
     montar(['compras.crear', 'gastos.crear'])
     await screen.findByText('Molinos')

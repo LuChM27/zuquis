@@ -15,7 +15,7 @@ import { cantidad } from '../../lib/decimal'
 import { fechaConDia, hora, pesos } from '../../lib/formato'
 import type { Pagina, Venta } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
-import { ordenApi, usePausado, useVistaLista, type EstadoLista } from '../../lib/vistaLista'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista, type EstadoLista } from '../../lib/vistaLista'
 import { useComprobante } from '../vender/comprobante'
 
 const TAMANO = 25
@@ -124,6 +124,7 @@ function ListaVentas({
   }
   const url = `/ventas?${consulta}`
   const ventas = useQuery({ queryKey: ['ventas', 'lista', url], queryFn: () => api<Pagina<Venta>>(url) })
+  usePaginaValida(estado, ventas.data?.total, TAMANO)
   const paginas = esNumero ? 1 : Math.max(1, Math.ceil((ventas.data?.total ?? 0) / TAMANO))
   return (
     <TablaVentas

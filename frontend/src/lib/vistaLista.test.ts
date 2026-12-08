@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { filtrarOrdenar, limpiarVistas, ordenApi, seleccionVisible, useVistaLista, type Vista } from './vistaLista'
+import { filtrarOrdenar, limpiarVistas, ordenApi, seleccionVisible, usePaginaValida, useVistaLista, type Vista } from './vistaLista'
 
 /** sessionStorage en memoria: el de Node no siempre sirve en las pruebas. */
 function almacen() {
@@ -136,4 +136,24 @@ describe('seleccionVisible', () => {
   it('con elección visible muestra esa', () => expect(seleccionVisible(lista, 'b')).toEqual({ id: 'b' }))
   it('si lo elegido ya no se ve (anulado y filtrado) no salta a otro registro', () =>
     expect(seleccionVisible(lista, 'x')).toBeUndefined())
+})
+
+describe('detalles de la vista recordada', () => {
+  it('una página recordada más allá del final vuelve a la última que existe', () => {
+    sessionStorage.setItem('zuquis.lista.pag', JSON.stringify({ pagina: 5 }))
+    const { result, rerender } = renderHook(({ total }) => {
+      const e = useVistaLista('pag', {})
+      usePaginaValida(e, total, 20)
+      return e
+    }, { initialProps: { total: undefined as number | undefined } })
+    expect(result.current.vista.pagina).toBe(5)
+    rerender({ total: 30 })
+    expect(result.current.vista.pagina).toBe(2)
+  })
+
+  it('un filtro recordado que ya no es válido vuelve al inicial', () => {
+    sessionStorage.setItem('zuquis.lista.pp', JSON.stringify({ filtros: { origen: 'compras' } }))
+    const { result } = renderHook(() => useVistaLista('pp', { filtros: { origen: 'todo' } }, { origen: ['todo'] }))
+    expect(result.current.vista.filtros.origen).toBe('todo')
+  })
 })

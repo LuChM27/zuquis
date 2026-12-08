@@ -4,7 +4,7 @@ import { Aviso, Celda, Selector, Vacio } from '../../components/formulario'
 import { Boton } from '../../components/ui'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
-import { usePausado, useVistaLista } from '../../lib/vistaLista'
+import { usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { unir } from '../../lib/clases'
 import { dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
@@ -112,6 +112,7 @@ export function Movimientos({ stock }: { stock: StockItem[] }) {
   })
   const unidades = new Map(stock.map((s) => [s.item_id, s.unidad]))
   const total = movs.data?.total ?? 0
+  usePaginaValida(vista, movs.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil(total / TAMANO))
 
   return (

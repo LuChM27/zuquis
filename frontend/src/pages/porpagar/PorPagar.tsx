@@ -70,12 +70,16 @@ export function PorPagar() {
       cuota: q,
     })),
   ]
-  const vista = useVistaLista('por-pagar', { filtros: { origen: 'todo', vence: 'todas' }, orden: { campo: 'vence', asc: true } })
+  const vista = useVistaLista(
+    'por-pagar',
+    { filtros: { origen: 'todo', vence: 'todas' }, orden: { campo: 'vence', asc: true } },
+    { origen: veCompras && veGastos ? ['todo', 'compras', 'cuotas'] : ['todo'] },
+  )
   const lista = filtrarOrdenar(deudas, vista.vista, {
     texto: (d) => `${d.concepto} ${d.detalle}`,
     filtros: {
       origen: (d, v) => v === 'todo' || (v === 'compras' ? d.origen === 'compra' : d.origen === 'cuota'),
-      vence: (d, v) => v === 'todas' || d.vencida,
+      vence: (d, v) => v === 'todas' || (v === 'vencidas' ? d.vencida : !d.vencida && d.vence !== null),
     },
     columnas: [
       { campo: 'vence', valor: (d) => d.vence },
@@ -112,6 +116,7 @@ export function PorPagar() {
       opciones: [
         { valor: 'todas', texto: 'Todas' },
         { valor: 'vencidas', texto: 'Vencidas' },
+        { valor: 'por-vencer', texto: 'Por vencer' },
       ],
     },
   ]

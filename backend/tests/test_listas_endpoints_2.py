@@ -79,3 +79,10 @@ def test_movimientos_busca_por_insumo(cliente, admin, harina):  # noqa: F811
     assert [m["item_nombre"] for m in items] == ["Azúcar glas"]
     r = cliente.get(f"{API}/inventario/movimientos", headers=admin, params={"orden": "lote"})
     assert r.status_code == 422
+
+
+def test_clientes_con_el_mismo_nombre_tienen_un_orden_fijo(cliente, admin):
+    ids = [nuevo_cliente(cliente, admin, "Ana", f"30011122{i:02d}")["id"] for i in range(3)]
+    primero = [c["id"] for c in lista(cliente, admin, "/clientes")]
+    segundo = [c["id"] for c in lista(cliente, admin, "/clientes", orden="nombre")]
+    assert primero == segundo == sorted(ids)

@@ -62,11 +62,21 @@ const mismosFiltros = (a: Record<string, string>, b: Record<string, string>) => 
   return [...claves].every((k) => (a[k] ?? '') === (b[k] ?? ''))
 }
 
-export function useVistaLista(clave: string, inicial: Partial<Vista>) {
+/**
+ * `validos`: valores que cada grupo de filtros admite ahora. Un valor recordado que ya no está
+ * (por ejemplo, el grupo se ocultó por un cambio de permisos) vuelve al inicial en vez de
+ * aplicarse sin que se vea.
+ */
+export function useVistaLista(clave: string, inicial: Partial<Vista>, validos?: Record<string, string[]>) {
   const base = completa(inicial)
   const [vista, setVista] = useState<Vista>(() => {
     const recordada = leer(clave)
-    return recordada ? completa({ ...base, ...recordada, filtros: { ...base.filtros, ...recordada.filtros } }) : base
+    if (!recordada) return base
+    const filtros = { ...base.filtros, ...recordada.filtros }
+    for (const [grupo, admitidos] of Object.entries(validos ?? {})) {
+      if (!admitidos.includes(filtros[grupo] ?? '')) filtros[grupo] = base.filtros[grupo] ?? admitidos[0]
+    }
+    return completa({ ...base, ...recordada, filtros })
   })
   useEffect(() => guardar(clave, vista), [clave, vista])
 
@@ -148,4 +158,11 @@ export function usePausado<T>(valor: T, ms = 250): T {
  */
 export function seleccionVisible<T extends { id: string }>(lista: T[], elegida: string | undefined): T | undefined {
   return elegida ? lista.find((x) => x.id === elegida) : lista[0]
+}
+
+/** Si la página recordada quedó más allá del final (hay menos registros), va a la última. */
+export function usePaginaValida(estado: EstadoLista, total: number | undefined, tamano: number): void {
+  if (total === undefined) return
+  const paginas = Math.max(1, Math.ceil(total / tamano))
+  if (estado.vista.pagina > paginas) estado.irA(paginas)
 }

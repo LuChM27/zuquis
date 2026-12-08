@@ -3,12 +3,12 @@ import { useState, type FormEvent } from 'react'
 import { useSesion } from '../../auth/contexto'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
-import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Selector, Tabla, Vacio } from '../../components/formulario'
+import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Selector, Tabla } from '../../components/formulario'
 import { Boton, Chip } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
-import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BarraLista, Oculto, PieLista } from '../../components/BarraLista'
 import { api } from '../../lib/api'
-import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import type { Compra, MetodoPago, Pagina } from '../../lib/tipos'
 import { cantidad as textoCantidad } from '../../lib/decimal'
@@ -44,6 +44,7 @@ export function ListaCompras({ elegida, alElegir }: { elegida?: string; alElegir
   })
   const lista = compras.data?.items ?? []
   const actualId = elegida ?? lista[0]?.id
+  usePaginaValida(vista, compras.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((compras.data?.total ?? 0) / TAMANO))
 
   return (
@@ -76,7 +77,7 @@ export function ListaCompras({ elegida, alElegir }: { elegida?: string; alElegir
             ]}
           />
           {compras.isError && <Aviso>No pudimos cargar las compras. Recarga la página para intentarlo de nuevo.</Aviso>}
-          {compras.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="compras" /> : <Vacio>Todavía no hay compras.</Vacio>)}
+          {compras.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="compras" /> : <Oculto texto="No hay compras sin anular." boton="Ver también las anuladas" alVer={() => vista.filtrar('anulada', 'todas')} />)}
           {lista.length > 0 && (
             <Tabla
               columnas={[
