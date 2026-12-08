@@ -35,7 +35,8 @@ test.beforeAll(async ({ request }) => {
 test('login correcto lleva al inicio con el menú completo', async ({ page }) => {
   await ingresar(page, ADMIN.email, ADMIN.clave)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Buen(os|as) (días|tardes|noches)/)
-  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Configuración' })).toBeVisible()
+  // Configuración es un grupo del menú (Personas y permisos, Negocio y sedes, Equipos).
+  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name: /^Configuración/ })).toBeVisible()
 })
 
 test('login fallido muestra el error sin entrar', async ({ page }) => {
@@ -52,10 +53,15 @@ test('un cajero no ve ni puede abrir rutas restringidas', async ({ page }) => {
   await expect(menu.getByRole('link', { name: 'Configuración' })).toHaveCount(0)
   await expect(menu.getByRole('link', { name: 'Inventario' })).toHaveCount(0)
 
-  for (const ruta of ['/configuracion', '/inventario', '/compras']) {
+  for (const ruta of ['/inventario', '/compras']) {
     await page.goto(ruta)
     await expect(page.getByRole('heading', { name: 'Sin acceso' })).toBeVisible()
   }
+  // Quien abre la caja entra a Configuración solo para conectar celulares (Equipos › Celulares).
+  await page.goto('/configuracion')
+  await expect(page.getByRole('heading', { level: 1, name: 'Equipos' })).toBeVisible()
+  await expect(page.getByText('Abrir en el celular')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Impresora' })).toHaveCount(0)
 })
 
 test('recargar conserva la sesión; sin la cookie de renovación vuelve al login', async ({ page, context }) => {

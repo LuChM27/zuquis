@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
+/** Entra a una pantalla desde el menú lateral, abriendo su grupo si está cerrado. */
+async function irPorMenu(page: Page, grupo: string, enlace: string) {
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  const destino = menu.getByRole('link', { name: enlace, exact: true })
+  if (!(await destino.isVisible())) await menu.getByRole('button', { name: new RegExp(`^${grupo}`) }).click()
+  await destino.click()
+}
+
 const ADMIN = {
   email: process.env.E2E_ADMIN_EMAIL ?? 'admin@zuquis.local',
   clave: process.env.E2E_ADMIN_CLAVE ?? 'zuquis-dev-123',
@@ -160,13 +168,13 @@ test('decoración: torta con decoración, gasto de materiales ligado y línea pr
   await expect(venta).toContainText('$25.000')
 
   // Anular el gasto desde Gastos y volver a Encargos sin recargar: ya no cuenta.
-  await page.getByRole('navigation').getByRole('link', { name: 'Gastos' }).click()
+  await irPorMenu(page, 'Dinero', 'Gastos')
   await page.getByRole('row').filter({ hasText: 'Fondant y topper' }).first().click()
   await page.getByRole('button', { name: 'Anular gasto' }).click()
   await page.getByLabel('Motivo de la anulación').fill('Se registró dos veces')
   await page.getByRole('button', { name: 'Anular gasto' }).click()
   await expect(page.getByText('Gasto anulado: el dinero volvió a la caja abierta.')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Encargos' }).click()
+  await irPorMenu(page, 'Atender', 'Encargos')
   await page.getByText(`Torta decorada E2E ${marca}`).first().click()
   const decoracion = page.getByRole('region', { name: 'Decoración' })
   await expect(decoracion).toContainText('−$0')

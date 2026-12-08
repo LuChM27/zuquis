@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
+/** Entra a una pantalla desde el menú lateral, abriendo su grupo si está cerrado. */
+async function irPorMenu(page: Page, grupo: string, enlace: string) {
+  const menu = page.getByRole('navigation', { name: 'Principal' })
+  const destino = menu.getByRole('link', { name: enlace, exact: true })
+  if (!(await destino.isVisible())) await menu.getByRole('button', { name: new RegExp(`^${grupo}`) }).click()
+  await destino.click()
+}
+
 const ADMIN = {
   email: process.env.E2E_ADMIN_EMAIL ?? 'admin@zuquis.local',
   clave: process.env.E2E_ADMIN_CLAVE ?? 'zuquis-dev-123',
@@ -62,7 +70,7 @@ test('ventas: regalo y quitar en el POS, ver la venta como comprobante y anularl
   const numero = Number(titulo.replace(/\D/g, ''))
   await lista.getByRole('button', { name: 'Nueva venta' }).click()
 
-  await page.getByRole('link', { name: 'Ventas' }).click()
+  await irPorMenu(page, 'Dinero', 'Ventas')
   await expect(page.getByRole('heading', { level: 1, name: 'Ventas' })).toBeVisible()
   await expect(page.getByRole('row', { name: new RegExp(soda.nombre) }).first()).toBeVisible()
 
