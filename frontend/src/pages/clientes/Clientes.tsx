@@ -124,7 +124,7 @@ function DetalleCliente({ id }: { id: string }) {
   const subtitulo = [telefonoLegible(c.telefono), c.direccion].filter(Boolean).join(' · ')
 
   return (
-    <PanelDetalle rotulo="Cliente" titulo={c.nombre} subtitulo={subtitulo || 'Sin teléfono ni dirección'} pie={c && <BotonBorrar tipo="clientes" id={c.id} nombre={c.nombre} alBorrado={() => undefined} />}>
+    <PanelDetalle rotulo="Cliente" titulo={c.nombre} subtitulo={subtitulo || 'Sin teléfono ni dirección'} pie={c && <BotonBorrar tipo="clientes" id={c.id} nombre={c.nombre} />}>
       {editando ? (
         <FormCliente
           cliente={c}

@@ -279,7 +279,7 @@ def editar_usuario(
     db: Session, ctx: Contexto, usuario_id: uuid.UUID, datos: UsuarioEditar
 ) -> UsuarioSalida:
     usuario = db.get(Usuario, usuario_id)
-    if usuario is None:
+    if usuario is None or usuario.borrado_en is not None:
         raise NoEncontrado("el usuario", usuario_id)
     antes = _foto_usuario(db, usuario)
 

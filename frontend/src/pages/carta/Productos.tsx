@@ -177,7 +177,7 @@ function DetalleProducto({ producto, categorias }: { producto: Producto; categor
       rotulo="Producto"
       titulo={producto.nombre}
       subtitulo={`${pesos(producto.precio)} · ${TIPOS[producto.tipo].texto.toLowerCase()}`}
-      pie={producto && <BotonBorrar tipo="productos" id={producto.id} nombre={producto.nombre} alBorrado={() => undefined} />}
+      pie={producto && <BotonBorrar tipo="productos" id={producto.id} nombre={producto.nombre} />}
     >
       <div className="mb-5">
         <Pildoras etiqueta="Qué ver del producto" opciones={opciones} valor={pestana} alCambiar={setPestana} />

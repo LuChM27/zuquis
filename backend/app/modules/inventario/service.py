@@ -38,7 +38,7 @@ def convertir(cantidad: Decimal, presentacion: Presentacion | None) -> Decimal:
 
 def obtener_insumo(db: Session, ctx: Contexto, insumo_id: uuid.UUID) -> Insumo:
     insumo = db.get(Insumo, insumo_id)
-    if insumo is None or insumo.sede_id != ctx.sede_id:
+    if insumo is None or insumo.sede_id != ctx.sede_id or insumo.borrado_en is not None:
         raise NoEncontrado("el insumo", insumo_id)
     return insumo
 

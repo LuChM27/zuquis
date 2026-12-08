@@ -35,7 +35,8 @@ export function BotonBorrar({
   nombre: string
   /** Si se da, el aviso ofrece desactivar (lo recomendado cuando el registro se usa). */
   alDesactivar?: () => void
-  alBorrado: () => void
+  /** Opcional: la lista ya se actualiza sola y la selección pasa al primero visible. */
+  alBorrado?: () => void
 }) {
   const { puede } = useSesion()
   const [abierto, setAbierto] = useState(false)
@@ -55,7 +56,7 @@ export function BotonBorrar({
           alCerrar={() => setAbierto(false)}
           alBorrado={() => {
             setAbierto(false)
-            alBorrado()
+            alBorrado?.()
           }}
         />
       )}
@@ -108,7 +109,8 @@ function DialogoBorrar({
         return
       }
     }
-    await clienteQuery.invalidateQueries()
+    // Todo menos el aviso de este registro, que ya no existe.
+    await clienteQuery.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'borrado' })
     alBorrado()
   }
 

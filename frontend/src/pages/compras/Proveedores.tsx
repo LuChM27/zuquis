@@ -74,7 +74,7 @@ export function Proveedores() {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Proveedor'} titulo={modo === 'nuevo' ? 'Nuevo proveedor' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="proveedores" id={modo.id} nombre={modo.nombre} alBorrado={() => undefined} />}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Proveedor'} titulo={modo === 'nuevo' ? 'Nuevo proveedor' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="proveedores" id={modo.id} nombre={modo.nombre} />}>
             {editor ? (
               <FormProveedor key={version} proveedor={modo === 'nuevo' ? null : modo} alGuardar={(p) => fijar(p.id)} />
             ) : (

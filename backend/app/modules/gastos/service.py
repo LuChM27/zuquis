@@ -45,7 +45,7 @@ def listar_categorias(db: Session, ctx: Contexto, incluir_inactivas: bool) -> li
 
 def _categoria(db: Session, ctx: Contexto, categoria_id: uuid.UUID) -> CategoriaGasto:
     c = db.get(CategoriaGasto, categoria_id)
-    if c is None or c.sede_id != ctx.sede_id:
+    if c is None or c.sede_id != ctx.sede_id or c.borrado_en is not None:
         raise NoEncontrado("la categoría de gasto", categoria_id)
     return c
 

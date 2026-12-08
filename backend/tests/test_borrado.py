@@ -115,3 +115,26 @@ def test_borrar_usuarios_y_sedes_pide_sus_permisos(cliente, admin, crear_usuario
         assert e.codigo == "SIN_PERMISO"
     else:
         raise AssertionError("debió pedir usuarios.gestionar")
+
+
+def test_lo_oculto_no_se_edita_por_su_direccion(cliente, admin):
+    i = insumo(cliente, admin, "Oculto")
+    borrar(cliente, admin, "insumos", i["id"], "mantener")
+    r = cliente.patch(f"{API}/insumos/{i['id']}", headers=admin, json={"activo": True})
+    assert r.status_code == 404
+
+
+def test_ocultar_un_usuario_cierra_sus_sesiones(cliente, admin, crear_usuario, login, db):
+    from sqlalchemy import select
+
+    from app.modules.auth.models import SesionRefresh
+
+    u = crear_usuario("cajero")
+    login(u)
+    borrar(cliente, admin, "usuarios", str(u.id), "mantener")
+    vivas = db.scalars(
+        select(SesionRefresh).where(
+            SesionRefresh.usuario_id == u.id, SesionRefresh.revocado_en.is_(None)
+        )
+    ).all()
+    assert vivas == []

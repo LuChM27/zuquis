@@ -75,7 +75,7 @@ export function FichasInsumos({ inicial }: { inicial?: string }) {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Insumo'} titulo={modo === 'nuevo' ? 'Nuevo insumo' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="insumos" id={modo.id} nombre={modo.nombre} alBorrado={() => undefined} />}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nuevo' : 'Insumo'} titulo={modo === 'nuevo' ? 'Nuevo insumo' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="insumos" id={modo.id} nombre={modo.nombre} />}>
             <FormInsumo key={`${version}-${modo === 'nuevo' ? 'n' : modo.id}`} insumo={modo === 'nuevo' ? null : modo} alGuardar={(i) => fijar(i.id)} />
           </PanelDetalle>
         ) : null

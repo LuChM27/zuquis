@@ -119,7 +119,7 @@ function FormMetodo({ metodo, alGuardar }: { metodo: MetodoPago | null; alGuarda
       rotulo={nuevo ? 'Nuevo método' : 'Método de pago'}
       titulo={nuevo ? 'Agregar método de pago' : metodo.nombre}
       subtitulo={nuevo ? 'Aparecerá en el cobro y en el arqueo de caja.' : metodo.es_efectivo ? 'Efectivo: es el único que se cuenta billete a billete en el cierre.' : 'Se compara con lo que muestra la app del banco en el cierre.'}
-      pie={metodo && <BotonBorrar tipo="metodos-pago" id={metodo.id} nombre={metodo.nombre} alBorrado={() => undefined} />}
+      pie={metodo && <BotonBorrar tipo="metodos-pago" id={metodo.id} nombre={metodo.nombre} />}
     >
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} error={errores.nombre} placeholder="Ej.: Daviplata" />

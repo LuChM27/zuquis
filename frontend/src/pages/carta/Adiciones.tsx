@@ -111,7 +111,7 @@ function DetalleAdicion({
       rotulo={adicion ? 'Adición' : 'Nueva'}
       titulo={adicion?.nombre ?? 'Nueva adición'}
       subtitulo={adicion ? pesos(adicion.precio) : undefined}
-      pie={adicion && <BotonBorrar tipo="adiciones" id={adicion.id} nombre={adicion.nombre} alBorrado={() => undefined} />}
+      pie={adicion && <BotonBorrar tipo="adiciones" id={adicion.id} nombre={adicion.nombre} />}
     >
       {adicion && (
         <div className="mb-5">

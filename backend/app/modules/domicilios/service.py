@@ -53,7 +53,7 @@ def listar_domiciliarios(db: Session, ctx: Contexto, incluir_inactivos: bool) ->
 
 def obtener_domiciliario(db: Session, ctx: Contexto, domiciliario_id: uuid.UUID) -> Domiciliario:
     d = db.get(Domiciliario, domiciliario_id)
-    if d is None or d.sede_id != ctx.sede_id:
+    if d is None or d.sede_id != ctx.sede_id or d.borrado_en is not None:
         raise NoEncontrado("el domiciliario", domiciliario_id)
     return d
 

@@ -114,7 +114,7 @@ export function Categorias() {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nueva' : 'Categoría'} titulo={modo === 'nuevo' ? 'Nueva categoría' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="categorias" id={modo.id} nombre={modo.nombre} alBorrado={() => undefined} />}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nueva' : 'Categoría'} titulo={modo === 'nuevo' ? 'Nueva categoría' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="categorias" id={modo.id} nombre={modo.nombre} />}>
             <FormCategoria
               key={version}
               categoria={modo === 'nuevo' ? null : modo}

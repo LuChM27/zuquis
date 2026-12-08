@@ -61,7 +61,7 @@ def proveedor_salida(p: Proveedor) -> ProveedorSalida:
 
 def obtener_proveedor(db: Session, ctx: Contexto, proveedor_id: uuid.UUID) -> Proveedor:
     p = db.get(Proveedor, proveedor_id)
-    if p is None or p.sede_id != ctx.sede_id:
+    if p is None or p.sede_id != ctx.sede_id or p.borrado_en is not None:
         raise NoEncontrado("el proveedor", proveedor_id)
     return p
 

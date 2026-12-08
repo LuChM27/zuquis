@@ -56,7 +56,8 @@ CAMPOS_PRODUCTO = [
 
 
 def _de_la_sede(obj, ctx: Contexto, entidad: str, id_: uuid.UUID):
-    if obj is None or obj.sede_id != ctx.sede_id:
+    # Lo borrado manteniendo el historial ya no se abre ni se edita.
+    if obj is None or obj.sede_id != ctx.sede_id or getattr(obj, "borrado_en", None) is not None:
         raise NoEncontrado(entidad, id_)
     return obj
 

@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.core.deps import Contexto
 from app.core.modelo import Base
 from app.modules.auditoria.service import auditar
-from app.modules.auth.models import Usuario
+from app.modules.auth.models import SesionRefresh, Usuario
+from app.modules.auth.service import revocar_familia
 from app.modules.carta.models import Categoria, Modificador, Producto
 from app.modules.clientes.models import Cliente
 from app.modules.compras.models import Proveedor
@@ -191,6 +192,14 @@ def borrar(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str) -
             obj.email = f"borrado-{obj.id}@zuquis.invalid"
             db.flush()
             verificar_queda_administrador(db)
+            # Quien queda oculto no sigue con sesiones abiertas en otros equipos.
+            familias = db.scalars(
+                select(SesionRefresh.familia_id)
+                .where(SesionRefresh.usuario_id == obj.id)
+                .distinct()
+            )
+            for familia in familias:
+                revocar_familia(db, familia)
         auditar(
             db,
             ctx,
