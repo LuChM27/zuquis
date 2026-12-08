@@ -10,7 +10,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstra
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 from app.shared.dinero import MontoPesos, NumericCantidad, NumericCosto
 
 TIPOS_ITEM = ("insumo", "producto")
@@ -37,7 +37,7 @@ def _en(columna: str, valores: tuple[str, ...]) -> str:
     return f"{columna} IN ({', '.join(repr(v) for v in valores)})"
 
 
-class Insumo(Base, Operativo):
+class Insumo(Base, Operativo, ConBorrado):
     __tablename__ = "insumos"
     __table_args__ = (UniqueConstraint("sede_id", "nombre"),)
 

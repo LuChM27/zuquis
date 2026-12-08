@@ -219,7 +219,12 @@ def usuario_salida(db: Session, usuario: Usuario) -> UsuarioSalida:
 
 
 def listar_usuarios(db: Session) -> list[UsuarioSalida]:
-    return [usuario_salida(db, u) for u in db.scalars(select(Usuario).order_by(Usuario.nombre))]
+    return [
+        usuario_salida(db, u)
+        for u in db.scalars(
+            select(Usuario).where(Usuario.borrado_en.is_(None)).order_by(Usuario.nombre)
+        )
+    ]
 
 
 def _email_libre(db: Session, email: str, excepto: uuid.UUID | None = None) -> str:

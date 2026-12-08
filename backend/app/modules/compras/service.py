@@ -73,6 +73,7 @@ def listar_proveedores(db: Session, ctx: Contexto, incluir_inactivos: bool) -> l
         .options(selectinload(Proveedor.insumos))
         .order_by(Proveedor.nombre)
     )
+    consulta = consulta.where(Proveedor.borrado_en.is_(None))
     if not incluir_inactivos:
         consulta = consulta.where(Proveedor.activo)
     return list(db.scalars(consulta))

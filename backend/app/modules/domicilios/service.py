@@ -45,6 +45,7 @@ def listar_domiciliarios(db: Session, ctx: Contexto, incluir_inactivos: bool) ->
         .where(Domiciliario.sede_id == ctx.sede_id)
         .order_by(Domiciliario.nombre)
     )
+    consulta = consulta.where(Domiciliario.borrado_en.is_(None))
     if not incluir_inactivos:
         consulta = consulta.where(Domiciliario.activo)
     return list(db.scalars(consulta))

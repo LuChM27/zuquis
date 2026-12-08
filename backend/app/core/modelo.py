@@ -52,6 +52,12 @@ class ConSede:
         return mapped_column(ForeignKey("sedes.id"), index=True)
 
 
+class ConBorrado:
+    """Registro borrado manteniendo el historial: no sale en listas ni selectores (Entrega 3a)."""
+
+    borrado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
 class Operativo(ConId, ConSede, ConTiempos, ConCreador):
     """Campos comunes de las tablas operativas."""
 

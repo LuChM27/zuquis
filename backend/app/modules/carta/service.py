@@ -66,6 +66,7 @@ def _de_la_sede(obj, ctx: Contexto, entidad: str, id_: uuid.UUID):
 
 def listar_categorias(db: Session, ctx: Contexto, incluir_inactivas: bool) -> list[Categoria]:
     consulta = select(Categoria).where(Categoria.sede_id == ctx.sede_id)
+    consulta = consulta.where(Categoria.borrado_en.is_(None))
     if not incluir_inactivas:
         consulta = consulta.where(Categoria.activa)
     return list(db.scalars(consulta.order_by(Categoria.orden, Categoria.nombre)))
@@ -115,6 +116,7 @@ def listar_modificadores(
     db: Session, ctx: Contexto, incluir_inactivos: bool
 ) -> list[ModificadorSalida]:
     consulta = select(Modificador).where(Modificador.sede_id == ctx.sede_id)
+    consulta = consulta.where(Modificador.borrado_en.is_(None))
     if not incluir_inactivos:
         consulta = consulta.where(Modificador.activo)
     mods = list(db.scalars(consulta.order_by(Modificador.nombre)))
@@ -196,6 +198,7 @@ def listar_productos(
         consulta = consulta.where(Producto.categoria_id == categoria_id)
     if tipo:
         consulta = consulta.where(Producto.tipo == tipo)
+    consulta = consulta.where(Producto.borrado_en.is_(None))
     if not incluir_inactivos:
         # El POS no muestra productos desactivados; los reportes sí los consultan.
         consulta = consulta.where(Producto.activo)

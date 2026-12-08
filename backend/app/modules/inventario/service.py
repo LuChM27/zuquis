@@ -66,6 +66,7 @@ def listar_insumos(db: Session, ctx: Contexto, incluir_inactivos: bool = False) 
         .options(selectinload(Insumo.presentaciones))
         .order_by(Insumo.nombre)
     )
+    consulta = consulta.where(Insumo.borrado_en.is_(None))
     if not incluir_inactivos:
         consulta = consulta.where(Insumo.activo)
     return list(db.scalars(consulta))

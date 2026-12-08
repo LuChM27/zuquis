@@ -121,7 +121,7 @@ def listar(
     estado: str = "activos",
     orden: str | None = None,
 ) -> tuple[list[Cliente], int]:
-    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id)
+    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id, Cliente.borrado_en.is_(None))
     consulta = ordenar(
         consulta,
         orden,

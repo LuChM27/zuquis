@@ -15,6 +15,7 @@ from app.core.web import montar_web
 from app.modules.archivos.router import router as archivos_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.auth.router import router as auth_router
+from app.modules.borrado.router import router as borrado_router
 from app.modules.caja.router import router as caja_router
 from app.modules.carta.router import router as carta_router
 from app.modules.clientes.router import router as clientes_router
@@ -89,6 +90,7 @@ def crear_app(sincronizar_al_iniciar: bool = True) -> FastAPI:
         encargos_router,
         pedidos_router,
         sistema_router,
+        borrado_router,
     ):
         api.include_router(router)
     app.include_router(api)

@@ -137,6 +137,7 @@ def _guardar_metodo(db: Session) -> None:
 
 def listar_metodos(db: Session, sede_id: uuid.UUID, solo_activos: bool) -> list[MetodoPago]:
     consulta = select(MetodoPago).where(MetodoPago.sede_id == sede_id)
+    consulta = consulta.where(MetodoPago.borrado_en.is_(None))
     if solo_activos:
         consulta = consulta.where(MetodoPago.activo)
     return list(db.scalars(consulta.order_by(MetodoPago.orden, MetodoPago.nombre)))

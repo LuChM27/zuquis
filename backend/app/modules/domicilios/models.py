@@ -6,13 +6,13 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 from app.shared.dinero import MontoPesos
 
 ESTADOS_DOMICILIO = ("pendiente", "en_camino", "entregado", "cancelado")
 
 
-class Domiciliario(Base, Operativo):
+class Domiciliario(Base, Operativo, ConBorrado):
     """Quien lleva los pedidos. No es usuario del sistema: se elige al vender y se le liquida
     al cierre de caja."""
 
