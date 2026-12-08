@@ -38,15 +38,15 @@
 
 ## Review Focus
 
-1. Tras cualquier borrado «todo», `motor.verificar(db, sede_id)` sigue sin diferencias (lote = Σ movimientos) y ningún lote viola `0 <= disponible <= inicial`. Una prueba por escenario de la Tarea 2 lo comprueba.
-2. Fuera del borrado, los libros siguen siendo de solo inserción: un `DELETE` directo a `movimientos_inventario` o `caja_movimientos` falla, también justo después de un borrado «todo» en la misma conexión. Prueba en Tarea 1.
-3. Una falla a mitad de camino no deja nada a medias: forzar una excepción en el último paso y comprobar que ventas, lotes y movimientos siguen iguales. Prueba en Tarea 2.
-4. Confirmación con el nombre mal escrito, con espacios de más o tras renombrar el registro entre el resumen y el borrado → 409 `CONFIRMACION`, nada se borra. Prueba en Tarea 2.
-5. Encargo entregado (con abonos, venta de saldo y domicilio) que contiene el producto: se va el encargo, su venta, sus abonos y el domicilio, y el arqueo de su caja cerrada baja exactamente en esos montos. Prueba en Tarea 2.
+1. Tras cualquier borrado «todo», `motor.verificar(db, sede_id)` sigue sin diferencias (lote = Σ movimientos) y ningún lote viola `0 <= disponible <= inicial`. Una prueba por escenario de la Task 2 lo comprueba.
+2. Fuera del borrado, los libros siguen siendo de solo inserción: un `DELETE` directo a `movimientos_inventario` o `caja_movimientos` falla, también justo después de un borrado «todo» en la misma conexión. Prueba en Task 1.
+3. Una falla a mitad de camino no deja nada a medias: forzar una excepción en el último paso y comprobar que ventas, lotes y movimientos siguen iguales. Prueba en Task 2.
+4. Confirmación con el nombre mal escrito, con espacios de más o tras renombrar el registro entre el resumen y el borrado → 409 `CONFIRMACION`, nada se borra. Prueba en Task 2.
+5. Encargo entregado (con abonos, venta de saldo y domicilio) que contiene el producto: se va el encargo, su venta, sus abonos y el domicilio, y el arqueo de su caja cerrada baja exactamente en esos montos. Prueba en Task 2.
 
 ---
 
-### Tarea 1: Los libros aceptan borrar solo dentro del borrado «todo»
+### Task 1: Los libros aceptan borrar solo dentro del borrado «todo»
 
 **Files:** migración `backend/migrations/versions/20261209_0015_borrado_todo.py`; `backend/tests/test_borrado_todo.py` (nuevo).
 
@@ -57,7 +57,7 @@
 - [ ] Pruebas que fallan: `test_libros_no_se_borran_sin_la_marca` (DELETE crudo a cada libro → error de base), `test_libros_se_borran_con_la_marca` (con `set_config(... 'on', true)` el DELETE pasa), `test_auditoria_no_se_borra_ni_con_la_marca`.
 - [ ] FALLA → migración → PASA; `alembic upgrade head` y `downgrade -1` limpios contra la base de pruebas (5434); commit `feat(borrado): los libros se pueden borrar solo dentro de un borrado con todo su historial`.
 
-### Tarea 2: Servidor — reglas, resumen y borrado con todo su historial
+### Task 2: Servidor — reglas, resumen y borrado con todo su historial
 
 **Files:** `backend/app/modules/borrado/documentos.py` (nuevo); `service.py` y `router.py` del módulo; `backend/tests/test_borrado_todo.py`.
 
@@ -105,17 +105,17 @@ DELETE /api/v1/borrado/{tipo}/{id}?modo=todo&confirmacion=<nombre> -> 204
   - `test_usuarios_sedes_y_categorias_no_tienen_todo` y `test_todo_queda_en_auditoria_con_conteos`.
 - [ ] FALLA → implementar → PASA; suite del servidor por tandas y ruff en verde; commit `feat(borrado): borrar con todo su historial (reglas por tipo, cierres y existencias)`.
 
-### Tarea 3: Pantallas — «Borrar con todo su historial» en el aviso
+### Task 3: Pantallas — «Borrar con todo su historial» en el aviso
 
 **Files:** `frontend/src/components/BotonBorrar.tsx`, `BotonBorrar.test.tsx`.
 
-**Interfaces — Consumes:** `GET …/impacto-todo` y `DELETE …?modo=todo&confirmacion=` de la Tarea 2.
+**Interfaces — Consumes:** `GET …/impacto-todo` y `DELETE …?modo=todo&confirmacion=` de la Task 2.
 - `BotonBorrar` recibe `conTodo?: boolean` (por defecto `true`); en usuarios, sedes y categorías de la carta se pasa `false`.
 - En el aviso «con uso» aparece un tercer botón «Borrar con todo su historial» (variante peligro, después de «Borrar y mantener el historial»). Abre, dentro del mismo `Dialogo`, el paso de confirmación que pide `impacto-todo` y muestra los textos de Global Constraints, el campo con su etiqueta visible y «Borrar todo» deshabilitado hasta que el texto sea idéntico a `datos.nombre`; «Volver» regresa al aviso. Un 409 `CONFIRMACION` muestra el mensaje y deja el paso abierto; un 404 se trata como ya borrado (igual que la 3a).
 - [ ] Pruebas que fallan: `'con uso ofrece borrar con todo su historial'`, `'muestra documentos, cierres y existencias antes de confirmar'`, `'borrar todo se habilita solo con el nombre exacto'`, `'envía modo=todo con la confirmación y cierra'`, `'sin conTodo no aparece la tercera opción'`.
 - [ ] FALLA → implementar → PASA; pasar `conTodo={false}` en los tres detalles; pruebas de pantalla, lint y build; commit `feat(borrado): el aviso ofrece borrar con todo su historial`.
 
-### Tarea 4: Verificación y entrega
+### Task 4: Verificación y entrega
 - [ ] Servidor por tandas y ruff; pantallas: pruebas, lint, build.
 - [ ] E2E local (Playwright): vender un producto de prueba, cerrar caja, borrarlo con todo su historial escribiendo el nombre; la venta ya no está en Ventas y el cierre muestra el nuevo esperado.
 - [ ] Marcar la 3b como hecha en el spec; revisión de la rama; PR contra `feat/borrar`.
