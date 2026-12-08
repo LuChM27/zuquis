@@ -16,6 +16,9 @@ param(
     [string]$Msys = 'C:\msys64\mingw64'
 )
 $ErrorActionPreference = 'Stop'
+# Internet lento o con cortes: pip reintenta y espera más antes de rendirse.
+$env:PIP_RETRIES = '10'
+$env:PIP_DEFAULT_TIMEOUT = '60'
 $raiz = Split-Path $PSScriptRoot
 $salida = Join-Path $PSScriptRoot 'salida\Zuquis'
 $output = Join-Path $PSScriptRoot 'Output'

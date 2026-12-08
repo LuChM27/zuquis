@@ -15,6 +15,9 @@ param(
     [string]$Descargas = (Join-Path $PSScriptRoot 'descargas')
 )
 $ErrorActionPreference = 'Stop'
+# Internet lento o con cortes: pip reintenta y espera más antes de rendirse.
+$env:PIP_RETRIES = '10'
+$env:PIP_DEFAULT_TIMEOUT = '60'
 $ProgressPreference = 'SilentlyContinue'
 $raiz = Split-Path $PSScriptRoot
 . (Join-Path $PSScriptRoot 'comun.ps1')
