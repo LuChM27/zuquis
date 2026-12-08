@@ -51,6 +51,9 @@ function Tunel-Responde([hashtable]$Cabeceras) {
     while ((Get-Date) -lt $limite) {
         $tunel = (Invoke-RestMethod (Url '/sistema/acceso') -Headers $Cabeceras).tunel
         if ($tunel) {
+            # Si se preguntó antes de que el nombre nuevo exista, Windows guarda el «no existe»
+            # varios minutos: se limpia para volver a preguntar.
+            Clear-DnsClientCache -ErrorAction SilentlyContinue
             try { if ((Invoke-WebRequest -UseBasicParsing "$tunel/api/v1/salud" -TimeoutSec 10).StatusCode -eq 200) { return $tunel } } catch { }
         }
         Start-Sleep -Seconds 3
@@ -135,7 +138,11 @@ Paso 'Celulares por internet: desactivar y volver a activar'
 Celulares-Internet 'no'
 Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Manual' -and (Get-Service ZuquisTunel).Status -eq 'Stopped') 'desactivado: Manual y detenido'
 Afirmar ((Leer-ZuquisIni (Join-Path $datos 'zuquis.ini')).TUNEL -eq 'no') 'zuquis.ini debe decir TUNEL=no'
-Afirmar (-not (Invoke-RestMethod (Url '/sistema/acceso') -Headers (Entrar)).tunel) 'sin túnel, el QR no debe ofrecer dirección'
+# La API guarda la dirección 10 s: se espera a que venza en vez de depender del momento.
+$cabSin = Entrar
+$limite = (Get-Date).AddSeconds(20)
+while ((Invoke-RestMethod (Url '/sistema/acceso') -Headers $cabSin).tunel -and (Get-Date) -lt $limite) { Start-Sleep -Seconds 2 }
+Afirmar (-not (Invoke-RestMethod (Url '/sistema/acceso') -Headers $cabSin).tunel) 'sin túnel, el QR no debe ofrecer dirección'
 Celulares-Internet 'si'
 Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Automatic') 'activado: Automatic'
 Afirmar ([bool](Tunel-Responde (Entrar))) 'el túnel debe responder al volver a activarlo'

@@ -2,6 +2,8 @@
 
 import asyncio
 import http.client
+import http.server
+import threading
 from types import SimpleNamespace
 
 import httpx
@@ -46,7 +48,7 @@ def test_pide_la_pagina_quicktunnel_de_127(monkeypatch):
 
     monkeypatch.setattr(tunel, "_pedir_metricas", pedir)
     tunel.direccion()
-    assert vistas == [(READY, 1.0), (QUICKTUNNEL, 1.0)]
+    assert vistas == [(READY, 0.5), (QUICKTUNNEL, 0.5)]
 
 
 @pytest.mark.parametrize(
@@ -66,7 +68,15 @@ def test_sin_cloudflared_da_none(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "valor", ["https://local.zuquis.com", "https://local.zuquis.com/", "local.zuquis.com"]
+    "valor",
+    [
+        "https://local.zuquis.com",
+        "https://local.zuquis.com/",
+        "local.zuquis.com",
+        "HTTPS://local.zuquis.com",
+        "Http://local.zuquis.com",
+        " https://local.zuquis.com/ ",
+    ],
 )
 def test_tunel_url_manda_y_se_normaliza(monkeypatch, valor):
     monkeypatch.setattr(
@@ -116,6 +126,32 @@ def test_sin_conexion_con_cloudflare_da_none(monkeypatch, con_url):
     assert tunel.direccion() is None
 
 
+def test_no_usa_el_proxy_de_windows(monkeypatch):
+    """Un proxy configurado (HTTP_PROXY o el de Windows) no debe recibir la consulta a 127.0.0.1."""
+
+    class Metricas(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"directo")
+
+        def log_message(self, *args):
+            pass
+
+    servidor = http.server.HTTPServer(("127.0.0.1", 0), Metricas)
+    hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")  # nadie escucha: falla si lo usa
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    try:
+        url = f"http://127.0.0.1:{servidor.server_port}/ready"
+        assert tunel._pedir_metricas(url, 2.0) == b"directo"
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
 def test_guarda_unos_segundos(monkeypatch):
     llamadas = []
 
@@ -141,9 +177,16 @@ def test_acceso_sin_tunel_es_null(cliente, admin, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("origen", "esperada"), [("127.0.0.1", "190.1.2.3"), ("192.168.1.50", "192.168.1.50")]
+    ("origen", "reenviada", "esperada"),
+    [
+        ("127.0.0.1", "190.1.2.3", "190.1.2.3"),
+        ("192.168.1.50", "190.1.2.3", "192.168.1.50"),
+        # El celular puede mandar su propio X-Forwarded-For; Cloudflare agrega la IP real al
+        # final: cuenta esa, no la que inventó el cliente.
+        ("127.0.0.1", "10.9.9.9, 190.1.2.3", "190.1.2.3"),
+    ],
 )
-def test_ip_real_solo_desde_127(origen, esperada):
+def test_ip_real_solo_desde_127(origen, reenviada, esperada):
     """El mismo middleware y la misma configuración que arranque.py le pasa a uvicorn: la IP de
     Cloudflare cuenta solo si la petición entra por 127.0.0.1 (cloudflared)."""
 
@@ -156,7 +199,7 @@ def test_ip_real_solo_desde_127(origen, esperada):
             app=ProxyHeadersMiddleware(app, trusted_hosts=IPS_CONFIABLES), client=(origen, 5000)
         )
         async with httpx.AsyncClient(transport=transporte, base_url="http://t") as c:
-            r = await c.get("/", headers={"X-Forwarded-For": "190.1.2.3"})
+            r = await c.get("/", headers={"X-Forwarded-For": reenviada})
         return r.text
 
     assert asyncio.run(pedir()) == esperada

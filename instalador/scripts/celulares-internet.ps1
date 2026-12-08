@@ -5,8 +5,18 @@ param([ValidateSet('', 'si', 'no')][string]$Activar = '', [switch]$SinPausa)
 $ErrorActionPreference = 'Stop'
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`""
-    exit
+    $argumentos = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
+    if ($Activar) { $argumentos += @('-Activar', $Activar) }
+    if ($SinPausa) { $argumentos += '-SinPausa' }
+    try {
+        Start-Process powershell.exe -Verb RunAs -ArgumentList $argumentos
+        exit 0
+    } catch {
+        # Se canceló el permiso de administrador (o no hay): se dice, en vez de cerrar sin más.
+        Write-Host "`nNo se cambió nada: hace falta aceptar el permiso de administrador." -ForegroundColor Red
+        if (-not $SinPausa) { Read-Host "`nPresiona Enter para cerrar" | Out-Null }
+        exit 1
+    }
 }
 . (Join-Path $PSScriptRoot 'comun.ps1')
 . (Join-Path $PSScriptRoot 'servicios.ps1')

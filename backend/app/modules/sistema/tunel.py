@@ -7,6 +7,7 @@ QR usa la IP.
 """
 
 import json
+import re
 import threading
 import time
 import urllib.request
@@ -14,19 +15,25 @@ import urllib.request
 from app.core.config import obtener_config
 
 _SEGUNDOS_CACHE = 10.0
-_TIMEOUT = 1.0
+# Corto: cloudflared responde en milisegundos, y con el túnel apagado Windows reintenta la
+# conexión rechazada (~1 s) antes de rendirse; así el QR no espera de más.
+_TIMEOUT = 0.5
 _lock = threading.Lock()
 _cache: tuple[float, str | None] | None = None
 
 
+# Sin proxy: uno configurado en Windows no debe interceptar la consulta a 127.0.0.1.
+_sin_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _pedir_metricas(url: str, timeout: float) -> bytes:
-    with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 (siempre 127.0.0.1)
+    with _sin_proxy.open(url, timeout=timeout) as r:  # siempre 127.0.0.1
         return bytes(r.read(4096))
 
 
 def _normalizar(valor: str) -> str:
-    valor = valor.strip().rstrip("/")
-    return valor if valor.startswith("https://") else f"https://{valor.removeprefix('http://')}"
+    valor = re.sub(r"^https?://", "", valor.strip(), flags=re.IGNORECASE).rstrip("/")
+    return f"https://{valor}"
 
 
 def _consultar() -> str | None:

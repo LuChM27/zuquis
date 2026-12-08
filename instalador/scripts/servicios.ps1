@@ -122,8 +122,24 @@ function Aplicar-Tunel([string]$Datos) {
     } else {
         Stop-Service ZuquisTunel -Force -ErrorAction SilentlyContinue
         Set-Service ZuquisTunel -StartupType Manual
+        Cerrar-CloudflaredSuelto
         Write-Host 'Celulares por internet: desactivado.'
     }
+}
+
+function Cerrar-CloudflaredSuelto {
+    <# Un cloudflared de Zuqui's que siguió corriendo sin el servicio (WinSW cerrado a la fuerza)
+       mantendría el sistema abierto a internet: al desactivar, se cierra. Solo el de la carpeta
+       de los programas, que se saca de la ruta del servicio; otro cloudflared del PC no se toca. #>
+    $servicio = Get-CimInstance Win32_Service -Filter "Name='ZuquisTunel'" -ErrorAction SilentlyContinue
+    if (-not $servicio) { return }
+    $cloudflared = Ruta-Cloudflared $servicio.PathName
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ieq $cloudflared } |
+        ForEach-Object {
+            Write-Host "Cerrando cloudflared ($($_.ProcessId)) que seguía abierto"
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        }
 }
 
 function Aplicar-TunelSinCortar([string]$Datos) {

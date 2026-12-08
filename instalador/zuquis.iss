@@ -5,7 +5,7 @@
 ; Instalación silenciosa (solo para la prueba de CI):
 ;   ZuquisInstalador.exe /VERYSILENT /SUPPRESSMSGBOXES /ADMINNOMBRE=... /ADMINEMAIL=...
 ;       /ADMINCLAVEARCHIVO=<archivo con la clave, se borra al leerlo> [/IMPRESORA=...] [/TUNEL=si|no]
-;   /TUNEL (por defecto si): celulares por internet con el túnel de Cloudflare (#70).
+;   /TUNEL (por defecto si): celulares por internet con el túnel de Cloudflare (#70). Otro valor: no instala.
 
 #ifndef Version
   #define Version "0.0.0"
@@ -241,11 +241,22 @@ begin
     Result := '';
 end;
 
+function InitializeSetup(): Boolean;
+var
+  Valor: String;
+begin
+  { /TUNEL mal escrito (/TUNEL=sí, /TUNEL=false) no debe abrir a internet por error: se rechaza. }
+  Valor := Lowercase(Parametro('TUNEL'));
+  Result := (Valor = '') or (Valor = 'si') or (Valor = 'no');
+  if not Result then
+    SuppressibleMsgBox('/TUNEL debe ser "si" o "no" (se recibió "' + Parametro('TUNEL') + '").', mbError, MB_OK, IDOK);
+end;
+
 function Tunel(): String;
 begin
   if WizardSilent() then begin
     Result := Lowercase(Parametro('TUNEL'));
-    if Result <> 'no' then Result := 'si';
+    if Result = '' then Result := 'si';
   end else if PaginaCelulares.Values[0] then
     Result := 'si'
   else

@@ -107,6 +107,14 @@ function Argumentos-Tunel {
     return $base + @('--url', "http://127.0.0.1:$Puerto")
 }
 
+function Ruta-Cloudflared {
+    <# El cloudflared de Zuqui's a partir de la ruta registrada del servicio ZuquisTunel
+       (<programas>\servicios\ZuquisTunel.exe, con o sin comillas y argumentos). #>
+    param([string]$RutaServicio)
+    $exe = if ($RutaServicio -match '^\s*"([^"]+)"') { $Matches[1] } else { ($RutaServicio.Trim() -split '\s+')[0] }
+    return [IO.Path]::Combine([IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($exe)), 'tunel\cloudflared.exe')
+}
+
 function Limpiar-Respaldos {
     <# Deja solo los $Conservar respaldos de actualización (antes-de-*.dump) más recientes. #>
     param([string]$Carpeta, [int]$Conservar = 5)
