@@ -2,6 +2,7 @@ import { ChevronRight, Contrast, LogOut, UsersRound } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useSesion, useYo } from '../auth/contexto'
+import { AvisoVersion } from '../components/AvisoVersion'
 import { unir } from '../lib/clases'
 import { aplicarContraste, contrasteAlto } from '../lib/contraste'
 import { hora } from '../lib/formato'
@@ -110,6 +111,7 @@ export function TarjetaUsuario() {
     '-m-1.5 grid size-9 shrink-0 place-items-center rounded-control text-cafe-medio hover:bg-crema hover:text-cafe'
   return (
     <div className="rounded-[14px] bg-rosa-suave p-4">
+      {puede('config.editar') && <AvisoVersion />}
       {caja.data && (
         <p className="mb-2 flex items-start gap-2 text-sm font-semibold">
           <span

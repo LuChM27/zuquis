@@ -1,0 +1,118 @@
+# Instalación en el PC del local
+
+El sistema se instala en el PC del local (Windows 10 u 11 de 64 bits) con un instalador. No hace
+falta Docker, ni Python, ni Node: el instalador trae todo. Diseño: #50 y
+`docs/superpowers/specs/2026-12-03-instalador-windows-design.md`.
+
+## Antes de empezar
+
+- Un usuario de Windows con permisos de administrador.
+- La impresora POS conectada por USB y con su controlador instalado (debe aparecer en
+  Configuración → Bluetooth y dispositivos → Impresoras). Si todavía no está, se puede conectar
+  después.
+- El PC en la red del local (Wi-Fi o cable) **marcada como privada**: Configuración → Red e
+  Internet → la red → Tipo de perfil de red → **Privada**. Con la red como pública, los celulares
+  no pueden entrar.
+
+## Instalar desde cero
+
+1. Descarga `ZuquisInstalador-<versión>.exe` de la última versión en
+   <https://github.com/LuChM27/zuquis/releases/latest>.
+2. Ábrelo. Como el instalador no va firmado, Windows muestra **«Windows protegió su PC»**: haz
+   clic en **Más información** y luego en **Ejecutar de todas formas**.
+3. Sigue el asistente:
+   - **Administrador:** nombre, correo y clave (mínimo 8 caracteres). Con ellos se entra la
+     primera vez; los demás usuarios se crean después en Configuración.
+   - **Impresora POS:** elige la impresora de la lista, o **Configurar después**.
+4. Al terminar se abre el navegador con el sistema. También quedan los accesos directos
+   **Zuqui's** (escritorio y menú Inicio) y **Zuqui's - Conectar impresora** (menú Inicio).
+
+El sistema queda en `http://localhost` (o `http://localhost:8080` si otro programa ya usaba el
+puerto 80) y arranca solo cada vez que se prende el PC. Para entrar desde un celular de la misma
+red, usa el botón del código QR en la barra lateral.
+
+### Conectar la impresora después
+
+Menú Inicio → **Zuqui's - Conectar impresora**. Pide permisos de administrador, muestra las
+impresoras de Windows y conecta la que elijas. Luego prueba desde Configuración → Impresora.
+
+## Actualizar a una versión nueva
+
+Cuando hay una versión nueva, el administrador ve el aviso **«Hay una versión nueva»** en la barra
+lateral con el enlace **Descargar**.
+
+1. Descarga el instalador de la versión nueva y ábrelo (igual que al instalar).
+2. El asistente detecta la instalación y muestra **versión instalada → nueva**. No pide nada más.
+3. Durante unos minutos el sistema no está disponible: elige un momento sin ventas.
+
+Antes de cambiar nada, el instalador hace un **respaldo** de la base de datos en
+`C:\ProgramData\Zuquis\respaldos\antes-de-<versión>-<fecha>.dump` (se guardan los 5 más
+recientes). La configuración y los datos no se tocan.
+
+### Si una actualización falla
+
+- **«No se pudo hacer el respaldo»:** el instalador se detiene sin cambiar nada y el sistema
+  sigue funcionando con la versión anterior. Revisa `C:\ProgramData\Zuquis\logs\actualizacion.log`
+  (suele ser falta de espacio en disco) y vuelve a intentar.
+- **«El sistema no arrancó después de actualizar»:** los datos y el respaldo están intactos.
+  1. Revisa `C:\ProgramData\Zuquis\logs\ZuquisAPI.err.log` y repórtalo.
+  2. Para volver a la versión anterior: instala encima el instalador de la versión anterior
+     (está en Releases) y restaura el respaldo, en una ventana de PowerShell como administrador:
+
+     ```powershell
+     Stop-Service ZuquisImpresion, ZuquisTareas, ZuquisAPI
+     $env:PGPASSWORD = '<la clave de DATABASE_URL en C:\ProgramData\Zuquis\zuquis.ini>'
+     & 'C:\Program Files\Zuquis\pgsql\bin\pg_restore.exe' -h 127.0.0.1 -p 5433 -U zuquis `
+         -d zuquis --clean --if-exists 'C:\ProgramData\Zuquis\respaldos\antes-de-<versión>-<fecha>.dump'
+     Start-Service ZuquisAPI, ZuquisTareas, ZuquisImpresion
+     ```
+
+## Desinstalar
+
+Configuración de Windows → Aplicaciones → **Zuqui's** → Desinstalar. Se quitan los programas y
+los servicios. **Los datos, los respaldos y la configuración se conservan** en
+`C:\ProgramData\Zuquis`: si vuelves a instalar, el sistema los usa tal cual (no pide
+administrador). Para borrarlos de verdad, elimina esa carpeta a mano.
+
+## Dónde está cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Programas (se reemplazan en cada versión) | `C:\Program Files\Zuquis` |
+| Configuración (`zuquis.ini`, `agente.ini`) | `C:\ProgramData\Zuquis` |
+| Base de datos | `C:\ProgramData\Zuquis\datos` (PostgreSQL 17, puerto 5433, solo este PC) |
+| Adjuntos | `C:\ProgramData\Zuquis\archivos` |
+| Respaldos de actualización | `C:\ProgramData\Zuquis\respaldos` |
+| Registros | `C:\ProgramData\Zuquis\logs` (instalación, actualización y cada servicio) |
+
+Servicios de Windows (`services.msc`): **ZuquisDB** (base de datos), **ZuquisAPI** (sistema),
+**ZuquisTareas** (tareas nocturnas) y **ZuquisImpresion** (impresora POS). Todos arrancan solos
+y se reinician si se caen.
+
+Los respaldos diarios automáticos llegan con #51; por ahora solo hay respaldos al actualizar.
+
+## Para quien mantiene el sistema: publicar una versión
+
+El instalador se arma y se publica **desde el PC de desarrollo**, no en GitHub Actions (sus
+minutos son limitados). Requisitos, una sola vez: Node 22, Python 3.12+, `gh` con sesión,
+Inno Setup 6 (`winget install JRSoftware.InnoSetup`) y MSYS2 con Pango
+(`winget install MSYS2.MSYS2`, y en MSYS2: `pacman -S mingw-w64-x86_64-pango`).
+
+1. Con todo fusionado en `main` y el CI en verde, en una PowerShell **como administrador**:
+
+   ```powershell
+   git checkout main; git pull
+   docker compose stop db     # la prueba usa el puerto 5433
+   .\instalador\publicar.ps1 -Version 1.0.0 -Probar -Publicar
+   ```
+
+2. `publicar.ps1` compila la pantalla y el programa de impresión, arma el paquete, lo prueba
+   (base, migraciones, pantalla y un PDF), compila el instalador y, con `-Probar`, lo instala,
+   actualiza, desinstala y reinstala de verdad en ese PC (y al final lo desinstala y borra los
+   datos de prueba; se niega a correr si el PC ya tiene `C:\ProgramData\Zuquis`). Con
+   `-Publicar` crea la versión `v1.0.0` en GitHub Releases con el instalador.
+3. Las versiones siguen `MAYOR.MENOR.PARCHE`. La app avisa cuando la versión publicada es mayor
+   que la instalada.
+
+Sin `-Probar` ni `-Publicar` solo arma y prueba el paquete: el instalador queda en
+`instalador\Output\`.

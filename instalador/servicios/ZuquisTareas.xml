@@ -1,0 +1,16 @@
+<!-- Tareas nocturnas (inventario, limpieza, gastos que se repiten). -->
+<service>
+  <id>ZuquisTareas</id>
+  <name>Zuqui's - Tareas nocturnas</name>
+  <description>Verificación de inventario y tareas de cada noche del sistema de Zuqui's.</description>
+  <executable>{{PROGRAMAS}}\python\python.exe</executable>
+  <arguments>-m app.tareas</arguments>
+  <workingdirectory>{{PROGRAMAS}}\app</workingdirectory>
+  <env name="ZUQUIS_CONFIG" value="{{DATOS}}\zuquis.ini"/>
+  <env name="PYTHONUTF8" value="1"/>
+  <depend>ZuquisDB</depend>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="30 sec"/>
+  <logpath>{{DATOS}}\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>5</keepFiles></log>
+</service>

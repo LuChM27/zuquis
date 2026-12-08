@@ -120,4 +120,18 @@ describe('tarjeta de usuario', () => {
     await userEvent.click(boton)
     expect(document.documentElement.dataset.contraste).toBeUndefined()
   })
+
+  it('solo administración consulta si hay versión nueva', async () => {
+    montar(['caja.abrir', 'ventas.crear'], <TarjetaUsuario />)
+    await screen.findByText('Caja cerrada')
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    expect(urls.some((u) => u.endsWith('/sistema/version'))).toBe(false)
+  })
+
+  it('administración sí la consulta', async () => {
+    montar(['config.editar'], <TarjetaUsuario />)
+    await vi.waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/sistema/version'))).toBe(true),
+    )
+  })
 })

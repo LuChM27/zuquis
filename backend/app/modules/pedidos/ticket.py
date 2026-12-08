@@ -13,9 +13,11 @@ from app.shared.escpos import COLUMNAS, Ticket
 from app.shared.fechas import a_local
 
 
-def _encabezado(db: Session, ctx: Contexto, pedido: Pedido, papel: str, tabla: int) -> Ticket:
+def _encabezado(
+    db: Session, ctx: Contexto, pedido: Pedido, papel: str, tabla: int, cuchilla: bool
+) -> Ticket:
     negocio = configuracion.valor(db, ctx.sede_id, "negocio")
-    t = Ticket(COLUMNAS[papel], tabla)
+    t = Ticket(COLUMNAS[papel], tabla, cuchilla)
     t.texto(negocio.nombre, negrita=True, alinear="centro")
     t.linea()
     t.texto(f"PEDIDO {pedido.numero}", negrita=True, doble=True)
@@ -27,9 +29,11 @@ def _nombre(db: Session, modelo, id_) -> str:
     return db.scalar(select(modelo.nombre).where(modelo.id == id_)) or ""
 
 
-def comanda(db: Session, ctx: Contexto, c: Comanda, papel: str, tabla: int) -> bytes:
+def comanda(
+    db: Session, ctx: Contexto, c: Comanda, papel: str, tabla: int, cuchilla: bool = True
+) -> bytes:
     pedido = c.pedido
-    t = _encabezado(db, ctx, pedido, papel, tabla)
+    t = _encabezado(db, ctx, pedido, papel, tabla, cuchilla)
     if c.numero > 1:
         t.texto("ADICIÓN", negrita=True, doble=True)
     mesero = _nombre(db, Usuario, pedido.usuario_id)
@@ -48,9 +52,16 @@ def comanda(db: Session, ctx: Contexto, c: Comanda, papel: str, tabla: int) -> b
     return t.cortar().bytes()
 
 
-def anulacion(db: Session, ctx: Contexto, items: list[PedidoItem], papel: str, tabla: int) -> bytes:
+def anulacion(
+    db: Session,
+    ctx: Contexto,
+    items: list[PedidoItem],
+    papel: str,
+    tabla: int,
+    cuchilla: bool = True,
+) -> bytes:
     """Lo que cocina ya tenía y ya no debe preparar (un producto, o todo un pedido cancelado)."""
-    t = _encabezado(db, ctx, items[0].pedido, papel, tabla)
+    t = _encabezado(db, ctx, items[0].pedido, papel, tabla, cuchilla)
     t.texto("ANULADO", negrita=True, doble=True)
     t.linea()
     for item in items:

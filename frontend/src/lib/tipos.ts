@@ -77,6 +77,7 @@ export interface ImpresoraConfig {
   copias: number
   imprimir_al_cobrar: boolean
   tabla_caracteres: number
+  cortar_papel: boolean
 }
 
 /** Nombre visible de cada módulo de permisos. */
