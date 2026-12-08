@@ -3,10 +3,11 @@
  * mockups (pestañas en píldora de Inventario, tabla con encabezados en versalitas, panel de
  * detalle con borde dorado).
  */
-import { CircleAlert } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, CircleAlert } from 'lucide-react'
 import { useId, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 import { unir } from '../lib/clases'
+import type { Orden } from '../lib/vistaLista'
 
 /** Pestañas en píldora: la activa en fucsia ("Insumos (42)" en el mockup de inventario). */
 export function Pildoras<T extends string>({
@@ -46,26 +47,60 @@ export function Pildoras<T extends string>({
   )
 }
 
-/** Tabla con encabezados en versalitas y filas separadas por línea, como en los mockups. */
-export function Tabla({ columnas, children }: { columnas: { texto: string; derecha?: boolean; ocultarMovil?: boolean }[]; children: ReactNode }) {
+/**
+ * Tabla con encabezados en versalitas y filas separadas por línea, como en los mockups. Las
+ * columnas con `orden` se ordenan con clic en el título (primero de menor a mayor).
+ */
+export function Tabla({
+  columnas,
+  children,
+  orden,
+  alOrdenar,
+}: {
+  columnas: { texto: string; derecha?: boolean; ocultarMovil?: boolean; orden?: string }[]
+  children: ReactNode
+  orden?: Orden | null
+  alOrdenar?: (campo: string) => void
+}) {
   return (
     <div className="-mx-5 overflow-x-auto px-5">
       <table className="w-full border-collapse text-left">
         <thead>
           <tr className="border-b border-dorado-claro">
-            {columnas.map((c) => (
-              <th
-                key={c.texto}
-                scope="col"
-                className={unir(
-                  'px-3 pb-3 text-[13px] font-semibold tracking-[0.08em] whitespace-nowrap text-cafe-suave uppercase',
-                  c.derecha && 'text-right',
-                  c.ocultarMovil && 'hidden md:table-cell',
-                )}
-              >
-                {c.texto}
-              </th>
-            ))}
+            {columnas.map((c) => {
+              const ordenable = c.orden && alOrdenar
+              const activa = ordenable && orden?.campo === c.orden
+              const Flecha = activa ? (orden?.asc ? ArrowUp : ArrowDown) : ArrowUpDown
+              return (
+                <th
+                  key={c.texto}
+                  scope="col"
+                  aria-sort={ordenable ? (activa ? (orden?.asc ? 'ascending' : 'descending') : 'none') : undefined}
+                  className={unir(
+                    'px-3 pb-3 text-[13px] font-semibold tracking-[0.08em] whitespace-nowrap text-cafe-suave uppercase',
+                    c.derecha && 'text-right',
+                    c.ocultarMovil && 'hidden md:table-cell',
+                  )}
+                >
+                  {ordenable ? (
+                    <button
+                      type="button"
+                      onClick={() => alOrdenar(c.orden!)}
+                      className={unir(
+                        'inline-flex items-center gap-1 uppercase hover:text-cafe',
+                        c.derecha && 'flex-row-reverse',
+                        activa && 'text-cafe',
+                      )}
+                    >
+                      {c.texto}
+                      <Flecha aria-hidden className={unir('size-3.5 shrink-0', !activa && 'opacity-40')} strokeWidth={2} />
+                    </button>
+                  ) : (
+                    c.texto
+                  )}
+                </th>
+              )
+            })}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -74,7 +109,6 @@ export function Tabla({ columnas, children }: { columnas: { texto: string; derec
   )
 }
 
-/** Fila seleccionable: abre el detalle con clic o Enter. */
 export function FilaTabla({
   seleccionada,
   alElegir,
