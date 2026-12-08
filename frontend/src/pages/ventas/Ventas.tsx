@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, MessageCircle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { BotonImprimir } from '../../components/BotonImprimir'
@@ -38,6 +38,12 @@ export function Ventas() {
     setParams(siguiente)
   }
 
+  const quitarNumero = useCallback(() => setParams((p) => {
+    const siguiente = new URLSearchParams(p)
+    siguiente.delete('numero')
+    return siguiente
+  }, { replace: true }), [setParams])
+
   return (
     <>
       <EncabezadoPagina
@@ -59,7 +65,7 @@ export function Ventas() {
       <ListaVentas
         dia={dia}
         numeroEnlace={params.get('numero')}
-        alQuitarNumero={() => fijar({ numero: null })}
+        alQuitarNumero={quitarNumero}
         elegida={elegida}
         alElegir={(id) => fijar({ venta: id })}
       />
@@ -85,12 +91,24 @@ function ListaVentas({
   elegida?: string
   alElegir: (id: string) => void
 }) {
-  const recordada = useVistaLista('ventas', { filtros: { estado: 'todas' } })
-  // Al escribir en el buscador se deja de lado el número que traía el enlace.
-  const estado = { ...recordada, buscar: (q: string) => (alQuitarNumero(), recordada.buscar(q)) }
+  const estado = useVistaLista('ventas', { filtros: { estado: 'todas' } })
+  // El número de un enlace pasa al buscador (una sola fuente) y sale de la dirección.
+  const [numeroVisto, setNumeroVisto] = useState<string | null>(null)
+  if (numeroEnlace && numeroEnlace !== numeroVisto) {
+    setNumeroVisto(numeroEnlace)
+    estado.buscar(numeroEnlace)
+  }
+  useEffect(() => {
+    if (numeroEnlace) alQuitarNumero()
+  }, [numeroEnlace, alQuitarNumero])
+  // Otro día empieza en su primera página.
+  const [diaVisto, setDiaVisto] = useState(dia)
+  if (dia !== diaVisto) {
+    setDiaVisto(dia)
+    estado.irA(1)
+  }
   const { pagina, filtros, orden } = estado.vista
-  const escrito = usePausado(estado.vista.q.trim())
-  const q = numeroEnlace && /^\d+$/.test(numeroEnlace) ? numeroEnlace : escrito
+  const q = usePausado(estado.vista.q.trim())
   const esNumero = /^\d+$/.test(q)
   const consulta = new URLSearchParams()
   if (esNumero) consulta.set('numero', q)

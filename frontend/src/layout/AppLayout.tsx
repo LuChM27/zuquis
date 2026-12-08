@@ -17,7 +17,8 @@ export function AppLayout() {
       <div className="min-w-0 flex-1">
         <CabeceraMovil />
         <main className={completa ? '' : 'mx-auto max-w-[1240px] px-4 pt-6 pb-10 lg:px-11 lg:pt-10'}>
-          <Outlet />
+          {/* Por persona: al cambiar de cajero, las pantallas arrancan sin la búsqueda ni los filtros del anterior. */}
+          <Outlet key={estado.yo.usuario.id} />
         </main>
       </div>
     </div>

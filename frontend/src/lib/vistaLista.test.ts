@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { filtrarOrdenar, limpiarVistas, ordenApi, useVistaLista, type Vista } from './vistaLista'
+import { filtrarOrdenar, limpiarVistas, ordenApi, seleccionVisible, useVistaLista, type Vista } from './vistaLista'
 
 /** sessionStorage en memoria: el de Node no siempre sirve en las pruebas. */
 function almacen() {
@@ -128,4 +128,12 @@ describe('limpiarVistas y ordenApi', () => {
     expect(ordenApi({ campo: 'fecha', asc: true })).toBe('fecha')
     expect(ordenApi({ campo: 'fecha', asc: false })).toBe('-fecha')
   })
+})
+
+describe('seleccionVisible', () => {
+  const lista = [{ id: 'a' }, { id: 'b' }]
+  it('sin elección muestra el primero', () => expect(seleccionVisible(lista, undefined)).toEqual({ id: 'a' }))
+  it('con elección visible muestra esa', () => expect(seleccionVisible(lista, 'b')).toEqual({ id: 'b' }))
+  it('si lo elegido ya no se ve (anulado y filtrado) no salta a otro registro', () =>
+    expect(seleccionVisible(lista, 'x')).toBeUndefined())
 })

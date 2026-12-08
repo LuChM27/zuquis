@@ -8,7 +8,7 @@ import { Boton, Campo, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api, ErrorApi } from '../../lib/api'
-import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
+import { ordenApi, seleccionVisible, usePausado, useVistaLista } from '../../lib/vistaLista'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import type { Pagina, Produccion as TProduccion, Producto, VistaPreviaProduccion } from '../../lib/tipos'
@@ -196,7 +196,7 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
     placeholderData: keepPreviousData,
   })
   const lista = producciones.data?.items ?? []
-  const actual = lista.find((p) => p.id === elegida) ?? lista[0]
+  const actual = seleccionVisible(lista, elegida)
   const paginas = Math.max(1, Math.ceil((producciones.data?.total ?? 0) / TAMANO))
   return (
     <ListaDetalle

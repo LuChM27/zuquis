@@ -140,3 +140,12 @@ export function usePausado<T>(valor: T, ms = 250): T {
   }, [valor, ms])
   return v
 }
+
+/**
+ * Registro que se muestra en el panel de detalle: el elegido si sigue visible; el primero solo si
+ * no se ha elegido nada. Si lo elegido salió de la lista (por ejemplo, se anuló y el filtro oculta
+ * los anulados) no se salta en silencio a otro registro.
+ */
+export function seleccionVisible<T extends { id: string }>(lista: T[], elegida: string | undefined): T | undefined {
+  return elegida ? lista.find((x) => x.id === elegida) : lista[0]
+}
