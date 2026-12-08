@@ -20,7 +20,8 @@ export function BarraLista({
   acciones,
   className,
 }: {
-  etiqueta: string
+  /** Sin etiqueta no hay buscador (listas que solo se filtran, como los cierres de caja). */
+  etiqueta?: string
   estado: EstadoLista
   filtros?: GrupoFiltro[]
   acciones?: ReactNode
@@ -29,20 +30,22 @@ export function BarraLista({
   const id = useId()
   return (
     <div className={unir('mb-4 flex flex-wrap items-center gap-x-4 gap-y-3', className)}>
-      <div className="relative w-full sm:w-auto sm:min-w-[260px] sm:flex-1 lg:max-w-sm">
-        <label htmlFor={id} className="sr-only">
-          {etiqueta}
-        </label>
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-cafe-suave" strokeWidth={1.8} />
-        <input
-          id={id}
-          type="search"
-          value={estado.vista.q}
-          placeholder={etiqueta}
-          onChange={(e) => estado.buscar(e.target.value)}
-          className="h-11 w-full rounded-control border border-dorado-claro bg-blanco pr-3.5 pl-10 text-base placeholder:text-cafe-suave/80 focus:border-dorado-borde focus:outline-none"
-        />
-      </div>
+      {etiqueta && (
+        <div className="relative w-full sm:w-auto sm:min-w-[260px] sm:flex-1 lg:max-w-sm">
+          <label htmlFor={id} className="sr-only">
+            {etiqueta}
+          </label>
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-cafe-suave" strokeWidth={1.8} />
+          <input
+            id={id}
+            type="search"
+            value={estado.vista.q}
+            placeholder={etiqueta}
+            onChange={(e) => estado.buscar(e.target.value)}
+            className="h-11 w-full rounded-control border border-dorado-claro bg-blanco pr-3.5 pl-10 text-base placeholder:text-cafe-suave/80 focus:border-dorado-borde focus:outline-none"
+          />
+        </div>
+      )}
       {filtros.map((f) => (
         <div key={f.grupo} role="group" aria-label={f.etiqueta} className="flex flex-wrap gap-1.5">
           {f.opciones.map((o) => {

@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { ContextoSesion, type Sesion } from '../auth/contexto'
+import { Historial } from './caja/Historial'
+import { Clientes } from './clientes/Clientes'
 import { ListaCompras } from './compras/ListaCompras'
+import { Movimientos } from './inventario/Movimientos'
+import { Produccion } from './inventario/Produccion'
 import { Gastos } from './gastos/Gastos'
 
 const SEDE = { id: 's1', nombre: 'Punto', direccion: null, telefono: null, activa: true }
@@ -27,7 +31,7 @@ function montar(pantalla: ReactNode) {
     vi.fn(async (url: string) => {
       urls.push(url)
       const pagina = { items: [], total: 0, page: 1, size: 20 }
-      return new Response(JSON.stringify(/\/(compras|gastos)\?/.test(url) ? pagina : []), { status: 200 })
+      return new Response(JSON.stringify(/\/(compras|gastos|clientes|caja\/sesiones|inventario\/movimientos|producciones)\?/.test(url) ? pagina : []), { status: 200 })
     }),
   )
   const sesion: Sesion = {
@@ -70,5 +74,36 @@ describe('Gastos con búsqueda, filtros y orden en el servidor', () => {
     await waitFor(() => expect(ultima('gastos')).toContain('q=arriendo'))
     await userEvent.click(within(screen.getByRole('group', { name: 'Fuente' })).getByRole('button', { name: 'Del banco' }))
     await waitFor(() => expect(ultima('gastos')).toContain('fuente=banco'))
+  })
+})
+
+describe('Clientes, cierres, movimientos y producción en el servidor', () => {
+  it('Clientes: busca, filtra inactivos y ordena por nombre', async () => {
+    montar(<Clientes />)
+    await waitFor(() => expect(ultima('clientes')).toContain('estado=activos'))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar por nombre o teléfono' }), 'ana')
+    await waitFor(() => expect(ultima('clientes')).toContain('q=ana'))
+    await userEvent.click(screen.getByRole('button', { name: 'Inactivos' }))
+    await waitFor(() => expect(ultima('clientes')).toContain('estado=inactivos'))
+  })
+
+  it('Historial de cierres: filtra por estado', async () => {
+    montar(<Historial alElegir={() => {}} />)
+    await waitFor(() => expect(ultima('caja/sesiones')).not.toBe(''))
+    await userEvent.click(screen.getByRole('button', { name: 'Cerradas' }))
+    await waitFor(() => expect(ultima('caja/sesiones')).toContain('estado=cerrada'))
+  })
+
+  it('Movimientos: busca por insumo', async () => {
+    montar(<Movimientos stock={[]} />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar insumo o producto' }), 'harina')
+    await waitFor(() => expect(ultima('inventario/movimientos')).toContain('q=harina'))
+  })
+
+  it('Producción: arranca sin anuladas y busca por producto', async () => {
+    montar(<Produccion />)
+    await waitFor(() => expect(ultima('producciones')).toContain('anulada=false'))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar producto' }), 'pastel')
+    await waitFor(() => expect(ultima('producciones')).toContain('q=pastel'))
   })
 })

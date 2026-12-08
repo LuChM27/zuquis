@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSesion } from '../../auth/contexto'
-import { FiltroLista } from '../../components/Buscador'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Chip, Tarjeta } from '../../components/ui'
 import { api } from '../../lib/api'
+import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, pesos } from '../../lib/formato'
 import type { Cliente, HistorialCliente, Pagina } from '../../lib/tipos'
 import { ESTADOS_ENCARGO } from '../encargos/estados'
@@ -14,27 +15,18 @@ import { FormCliente } from './FormCliente'
 
 const TAMANO = 30
 
-/** Espera a que se deje de escribir para no consultar en cada tecla. */
-function usePausado<T>(valor: T, ms = 250): T {
-  const [v, setV] = useState(valor)
-  useEffect(() => {
-    const t = setTimeout(() => setV(valor), ms)
-    return () => clearTimeout(t)
-  }, [valor, ms])
-  return v
-}
-
 /** Clientes (RF-40): buscar por nombre o teléfono, ver su historial y editar sus datos. */
 export function Clientes() {
   const { puede } = useSesion()
-  const [busqueda, setBusqueda] = useState('')
-  const [pagina, setPagina] = useState(1)
+  const vista = useVistaLista('clientes', { filtros: { estado: 'activos' } })
+  const { pagina, filtros, orden } = vista.vista
   const [elegido, setElegido] = useState<string | 'nuevo' | null>(null)
-  const q = usePausado(busqueda.trim())
-  const clientes = useQuery({
-    queryKey: ['clientes', 'lista', q, pagina],
-    queryFn: () => api<Pagina<Cliente>>(`/clientes?size=${TAMANO}&page=${pagina}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
-  })
+  const q = usePausado(vista.vista.q.trim())
+  const consulta = new URLSearchParams({ size: String(TAMANO), page: String(pagina), estado: filtros.estado ?? 'activos' })
+  if (q) consulta.set('q', q)
+  if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
+  const url = `/clientes?${consulta}`
+  const clientes = useQuery({ queryKey: ['clientes', 'lista', url], queryFn: () => api<Pagina<Cliente>>(url) })
   const paginas = Math.max(1, Math.ceil((clientes.data?.total ?? 0) / TAMANO))
 
   return (
@@ -42,14 +34,21 @@ export function Clientes() {
       lista={
         <Tarjeta>
           <div className="flex flex-wrap items-center gap-3">
-            <FiltroLista
-              className="min-w-0 flex-1"
+            <BarraLista
+              className="mb-0 min-w-0 flex-1"
               etiqueta="Buscar por nombre o teléfono"
-              valor={busqueda}
-              alCambiar={(v) => {
-                setBusqueda(v)
-                setPagina(1)
-              }}
+              estado={vista}
+              filtros={[
+                {
+                  grupo: 'estado',
+                  etiqueta: 'Estado',
+                  opciones: [
+                    { valor: 'activos', texto: 'Activos' },
+                    { valor: 'inactivos', texto: 'Inactivos' },
+                    { valor: 'todos', texto: 'Todos' },
+                  ],
+                },
+              ]}
             />
             {puede('clientes.gestionar') && (
               <Boton onClick={() => setElegido('nuevo')} className="h-11">
@@ -62,9 +61,9 @@ export function Clientes() {
             {clientes.isPending ? (
               <p className="text-cafe-medio">Cargando…</p>
             ) : clientes.data?.items.length === 0 ? (
-              <Vacio>{q ? `Ningún cliente coincide con «${q}».` : 'Aún no hay clientes registrados.'}</Vacio>
+              vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="clientes" /> : <Vacio>Aún no hay clientes registrados.</Vacio>
             ) : (
-              <Tabla columnas={[{ texto: 'Cliente' }, { texto: 'Teléfono' }, { texto: 'Dirección', ocultarMovil: true }]}>
+              <Tabla columnas={[{ texto: 'Cliente', orden: 'nombre' }, { texto: 'Teléfono' }, { texto: 'Dirección', ocultarMovil: true }]} orden={orden} alOrdenar={vista.ordenar}>
                 {clientes.data?.items.map((c) => (
                   <FilaTabla key={c.id} seleccionada={c.id === elegido} alElegir={() => setElegido(c.id)}>
                     <Celda className="font-medium">{c.nombre}</Celda>
@@ -79,13 +78,13 @@ export function Clientes() {
           </div>
           {paginas > 1 && (
             <div className="mt-4 flex items-center justify-between gap-3">
-              <Boton variante="secundario" disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>
+              <Boton variante="secundario" disabled={pagina === 1} onClick={() => vista.irA(pagina - 1)}>
                 Anterior
               </Boton>
               <span className="text-sm text-cafe-suave">
                 Página {pagina} de {paginas}
               </span>
-              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina(pagina + 1)}>
+              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => vista.irA(pagina + 1)}>
                 Siguiente
               </Boton>
             </div>

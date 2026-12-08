@@ -6,7 +6,9 @@ import { Buscador } from '../../components/Buscador'
 import { AreaTexto, Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BarraLista, PieLista } from '../../components/BarraLista'
 import { api, ErrorApi } from '../../lib/api'
+import { ordenApi, usePausado, useVistaLista } from '../../lib/vistaLista'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import type { Pagina, Produccion as TProduccion, Producto, VistaPreviaProduccion } from '../../lib/tipos'
@@ -180,10 +182,17 @@ function NuevaProduccion({ alRegistrar }: { alRegistrar: (p: TProduccion) => voi
 }
 
 function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: string) => void }) {
-  const [pagina, setPagina] = useState(1)
+  const vista = useVistaLista('producciones', { filtros: { anulada: 'false' } })
+  const { pagina, filtros, orden } = vista.vista
+  const q = usePausado(vista.vista.q.trim())
+  const consulta = new URLSearchParams({ page: String(pagina), size: String(TAMANO) })
+  if (q) consulta.set('q', q)
+  if (filtros.anulada && filtros.anulada !== 'todas') consulta.set('anulada', filtros.anulada)
+  if (ordenApi(orden)) consulta.set('orden', ordenApi(orden)!)
+  const url = `/producciones?${consulta}`
   const producciones = useQuery({
-    queryKey: ['producciones', pagina],
-    queryFn: () => api<Pagina<TProduccion>>(`/producciones?page=${pagina}&size=${TAMANO}`),
+    queryKey: ['producciones', url],
+    queryFn: () => api<Pagina<TProduccion>>(url),
     placeholderData: keepPreviousData,
   })
   const lista = producciones.data?.items ?? []
@@ -194,13 +203,30 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
       lista={
         <TarjetaLista titulo="Historial de producción">
           {producciones.isError && <Aviso>No pudimos cargar el historial.</Aviso>}
-          {producciones.isSuccess && lista.length === 0 && <Vacio>Todavía no se ha registrado ninguna producción.</Vacio>}
+          <BarraLista
+            etiqueta="Buscar producto"
+            estado={vista}
+            filtros={[
+              {
+                grupo: 'anulada',
+                etiqueta: 'Estado',
+                opciones: [
+                  { valor: 'false', texto: 'Registradas' },
+                  { valor: 'true', texto: 'Anuladas' },
+                  { valor: 'todas', texto: 'Todas' },
+                ],
+              },
+            ]}
+          />
+          {producciones.isSuccess && lista.length === 0 && (vista.hayFiltros ? <PieLista mostrados={0} total={0} estado={vista} nombre="producciones" /> : <Vacio>Todavía no se ha registrado ninguna producción.</Vacio>)}
           {lista.length > 0 && (
             <Tabla
+              orden={orden}
+              alOrdenar={vista.ordenar}
               columnas={[
-                { texto: 'Fecha' },
-                { texto: 'Producto' },
-                { texto: 'Unidades', derecha: true },
+                { texto: 'Fecha', orden: 'fecha' },
+                { texto: 'Producto', orden: 'producto' },
+                { texto: 'Unidades', derecha: true, orden: 'cantidad' },
                 { texto: 'Costo c/u', derecha: true, ocultarMovil: true },
                 { texto: 'Estado', ocultarMovil: true },
               ]}
@@ -226,13 +252,13 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
           )}
           {paginas > 1 && (
             <nav aria-label="Páginas" className="mt-4 flex items-center justify-between gap-3">
-              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => setPagina((x) => x - 1)}>
+              <Boton variante="secundario" disabled={pagina <= 1} onClick={() => vista.irA(pagina - 1)}>
                 Anterior
               </Boton>
               <p className="text-sm text-cafe-medio">
                 Página {pagina} de {paginas}
               </p>
-              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => setPagina((x) => x + 1)}>
+              <Boton variante="secundario" disabled={pagina >= paginas} onClick={() => vista.irA(pagina + 1)}>
                 Siguiente
               </Boton>
             </nav>
