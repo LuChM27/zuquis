@@ -5,7 +5,7 @@
 #       -Agente agente-impresion\dist\zuquis-impresion.exe -Msys C:\msys64\mingw64
 #
 # Deja en -Salida (por defecto instalador\salida\Zuquis):
-#   python\  pgsql\  gtk\  app\  web\  agente\  servicios\  scripts\
+#   python\  pgsql\  gtk\  app\  web\  agente\  tunel\  servicios\  scripts\
 param(
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$Web,
@@ -15,6 +15,9 @@ param(
     [string]$Descargas = (Join-Path $PSScriptRoot 'descargas')
 )
 $ErrorActionPreference = 'Stop'
+# Internet lento o con cortes: pip reintenta y espera más antes de rendirse.
+$env:PIP_RETRIES = '10'
+$env:PIP_DEFAULT_TIMEOUT = '60'
 $ProgressPreference = 'SilentlyContinue'
 $raiz = Split-Path $PSScriptRoot
 . (Join-Path $PSScriptRoot 'comun.ps1')
@@ -24,18 +27,21 @@ function Obtener($dep) {
     <# Descarga (o reusa) un archivo de versiones.json y comprueba su SHA-256. #>
     New-Item -ItemType Directory -Force $Descargas | Out-Null
     $archivo = Join-Path $Descargas $dep.archivo
-    if (-not (Test-Path $archivo)) {
-        Write-Host "Descargando $($dep.url)"
-        # curl.exe (viene con Windows 10 y 11): Invoke-WebRequest de 5.1 es lentísimo en archivos grandes.
-        & curl.exe -sSfL --retry 3 -o $archivo $dep.url
-        if ($LASTEXITCODE -ne 0) { Remove-Item $archivo -ErrorAction SilentlyContinue; throw "No se pudo descargar $($dep.url)." }
-    }
-    $hash = (Get-FileHash $archivo -Algorithm SHA256).Hash
-    if ($hash -ne $dep.sha256.ToUpper()) {
+    # Con internet inestable una descarga puede llegar cortada sin que curl falle: si el hash no
+    # coincide se borra y se descarga una vez más antes de rendirse.
+    foreach ($intento in 1, 2) {
+        if (-not (Test-Path $archivo)) {
+            Write-Host "Descargando $($dep.url)"
+            # curl.exe (viene con Windows 10 y 11): Invoke-WebRequest de 5.1 es lentísimo en archivos grandes.
+            & curl.exe -sSfL --retry 5 --retry-all-errors -o $archivo $dep.url
+            if ($LASTEXITCODE -ne 0) { Remove-Item $archivo -ErrorAction SilentlyContinue; throw "No se pudo descargar $($dep.url)." }
+        }
+        $hash = (Get-FileHash $archivo -Algorithm SHA256).Hash
+        if ($hash -eq $dep.sha256.ToUpper()) { return $archivo }
         Remove-Item $archivo
-        throw "SHA-256 distinto para $($dep.archivo): $hash"
+        Write-Host "SHA-256 distinto para $($dep.archivo) (intento $intento): $hash"
     }
-    return $archivo
+    throw "SHA-256 distinto para $($dep.archivo) dos veces: revisa la conexión o versiones.json."
 }
 
 function Expandir($zip, $destino) {
@@ -83,10 +89,13 @@ try {
     New-Item -ItemType Directory (Join-Path $gtk 'etc') | Out-Null
     Copy-Item -Recurse (Join-Path $Msys 'etc\fonts') (Join-Path $gtk 'etc\fonts')
 
-    Write-Host '== Pantalla, agente, servicios y scripts'
+    Write-Host '== Pantalla, agente, túnel, servicios y scripts'
     Copy-Item -Recurse $Web (Join-Path $Salida 'web')
     New-Item -ItemType Directory (Join-Path $Salida 'agente') | Out-Null
     Copy-Item $Agente (Join-Path $Salida 'agente\zuquis-impresion.exe')
+    # cloudflared: el túnel HTTPS para los celulares (servicio ZuquisTunel, #70).
+    New-Item -ItemType Directory (Join-Path $Salida 'tunel') | Out-Null
+    Copy-Item (Obtener $versiones.cloudflared) (Join-Path $Salida 'tunel\cloudflared.exe')
     $servicios = Join-Path $Salida 'servicios'
     New-Item -ItemType Directory $servicios | Out-Null
     Copy-Item (Obtener $versiones.winsw) (Join-Path $servicios 'WinSW-x64.exe')

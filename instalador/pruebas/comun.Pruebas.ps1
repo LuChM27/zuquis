@@ -92,6 +92,23 @@ try {
             Remove-Item -Recurse -Force $carpeta -ErrorAction SilentlyContinue
         }
     }
+    Comprobar 'Argumentos-Tunel sin token: túnel rápido a 127.0.0.1 con métricas locales' {
+        $a = Argumentos-Tunel @{ TUNEL_METRICAS = '127.0.0.1:20241' } 8080
+        ($a -join ' ') -eq 'tunnel --no-autoupdate --metrics 127.0.0.1:20241 --url http://127.0.0.1:8080'
+    }
+    Comprobar 'Argumentos-Tunel sin TUNEL_METRICAS usa 127.0.0.1:20241' {
+        (Argumentos-Tunel @{} 80) -contains '127.0.0.1:20241'
+    }
+    Comprobar 'Argumentos-Tunel con token: túnel con nombre y el token fuera de los argumentos' {
+        $a = Argumentos-Tunel @{ TUNEL_TOKEN = 'secreto' } 80
+        (($a -join ' ') -eq 'tunnel --no-autoupdate --metrics 127.0.0.1:20241 run') -and ($a -notcontains 'secreto')
+    }
+    Comprobar 'Ruta-Cloudflared sale de la ruta del servicio, con comillas y espacios' {
+        (Ruta-Cloudflared '"C:\Program Files\Zuquis\servicios\ZuquisTunel.exe"') -eq 'C:\Program Files\Zuquis\tunel\cloudflared.exe'
+    }
+    Comprobar 'Ruta-Cloudflared sin comillas y con argumentos' {
+        (Ruta-Cloudflared 'D:\Z\servicios\ZuquisTunel.exe //RS') -eq 'D:\Z\tunel\cloudflared.exe'
+    }
     Comprobar 'Esperar-Salud contra un puerto cerrado responde $false a tiempo' {
         $t = Measure-Command { $r = Esperar-Salud 'http://127.0.0.1:9/api/v1/salud' 2 }
         ($r -eq $false) -and ($t.TotalSeconds -lt 8)

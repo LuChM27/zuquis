@@ -2,7 +2,7 @@
 # Lo cargan instalar.ps1, actualizar.ps1, desinstalar.ps1 y conectar-impresora.ps1.
 
 $PUERTO_DB = 5433
-$SERVICIOS_WINSW = @('ZuquisAPI', 'ZuquisTareas', 'ZuquisImpresion')
+$SERVICIOS_WINSW = @('ZuquisAPI', 'ZuquisTareas', 'ZuquisImpresion', 'ZuquisTunel')
 # NT AUTHORITY\NetworkService, por SID: el nombre cambia con el idioma de Windows.
 $SID_NETWORK_SERVICE = '*S-1-5-20'
 
@@ -110,6 +110,48 @@ function Conectar-Impresora([string]$Programas, [string]$Datos, [string]$Impreso
     if ((Get-Service ZuquisImpresion).Status -ne 'Running') { Start-Service ZuquisImpresion }
 }
 
+function Aplicar-Tunel([string]$Datos) {
+    <# Celulares por internet (#70): con TUNEL=si en zuquis.ini, ZuquisTunel queda en Automatic y
+       (re)arranca para tomar la configuración; si falta la clave o es otra cosa, en Manual y
+       detenido. Una instalación vieja que se actualiza no se abre a internet sin que se pida. #>
+    $activo = (Leer-ZuquisIni (Join-Path $Datos 'zuquis.ini')).TUNEL -eq 'si'
+    if ($activo) {
+        Set-Service ZuquisTunel -StartupType Automatic
+        if ((Get-Service ZuquisTunel).Status -eq 'Running') { Restart-Service ZuquisTunel -Force } else { Start-Service ZuquisTunel }
+        Write-Host 'Celulares por internet: activo.'
+    } else {
+        Stop-Service ZuquisTunel -Force -ErrorAction SilentlyContinue
+        Set-Service ZuquisTunel -StartupType Manual
+        Cerrar-CloudflaredSuelto
+        Write-Host 'Celulares por internet: desactivado.'
+    }
+}
+
+function Cerrar-CloudflaredSuelto {
+    <# Un cloudflared de Zuqui's que siguió corriendo sin el servicio (WinSW cerrado a la fuerza)
+       mantendría el sistema abierto a internet: al desactivar, se cierra. Solo el de la carpeta
+       de los programas, que se saca de la ruta del servicio; otro cloudflared del PC no se toca. #>
+    $servicio = Get-CimInstance Win32_Service -Filter "Name='ZuquisTunel'" -ErrorAction SilentlyContinue
+    if (-not $servicio) { return }
+    $cloudflared = Ruta-Cloudflared $servicio.PathName
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ieq $cloudflared } |
+        ForEach-Object {
+            Write-Host "Cerrando cloudflared ($($_.ProcessId)) que seguía abierto"
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+}
+
+function Aplicar-TunelSinCortar([string]$Datos) {
+    <# Para instalar y actualizar: el túnel es opcional, así que si no arranca se avisa y se sigue
+       (el sistema funciona por la IP); nunca deja a medias la instalación. #>
+    try {
+        Aplicar-Tunel -Datos $Datos
+    } catch {
+        Write-Host "Aviso: el túnel para los celulares no arrancó ($_). El sistema funciona por la red del local; revisa $(Join-Path $Datos 'logs\ZuquisTunel.err.log') y actívalo con «Celulares por internet»."
+    }
+}
+
 function Abrir-Firewall([int]$Puerto, [string]$Datos) {
     <# Celulares de la red del local: solo en redes privadas. Si la red es pública, avisa. #>
     Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -135,7 +177,7 @@ function Escribir-Acceso([string]$Programas, [int]$Puerto) {
 
 function Detener-Servicios([string]$Programas) {
     <# La API, las tareas y la impresión; la base sigue arriba (hace falta para el respaldo). #>
-    foreach ($id in 'ZuquisImpresion', 'ZuquisTareas', 'ZuquisAPI') {
+    foreach ($id in 'ZuquisTunel', 'ZuquisImpresion', 'ZuquisTareas', 'ZuquisAPI') {
         if (Existe-Servicio $id) { Stop-Service $id -Force }
     }
     Terminar-Procesos $Programas -MenosBase

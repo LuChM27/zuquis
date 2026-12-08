@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { enlaceCelular } from '../lib/celular'
 import { QrCelular } from './QrCelular'
 
-function montar(direcciones: string[], sesion_celular = true) {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ direcciones, sesion_celular }), { status: 200 })))
+function montar(direcciones: string[], sesion_celular = true, tunel: string | null = null) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ direcciones, sesion_celular, tunel }), { status: 200 })))
   render(
     <QueryClientProvider client={new QueryClient()}>
       <QrCelular />
@@ -48,5 +48,32 @@ describe('QR para el celular', () => {
   it('tiene un botón para copiar el enlace', async () => {
     montar(['192.168.1.20'])
     expect(await screen.findByRole('button', { name: 'Copiar enlace' })).toBeInTheDocument()
+  })
+
+  describe('con el túnel de Cloudflare (#70)', () => {
+    it('el QR abre por HTTPS y la IP queda de respaldo', async () => {
+      montar(['192.168.1.20'], false, 'https://x.trycloudflare.com')
+      await screen.findByRole('img')
+      expect(screen.getByText('https://x.trycloudflare.com/')).toBeInTheDocument()
+      expect(screen.getByText(/^Sin internet: http:\/\/192\.168\.1\.20/)).toBeInTheDocument()
+      expect(screen.getByText(/vuelve a escanear el QR/)).toBeInTheDocument()
+      expect(screen.queryByText(/sin cifrar/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/reserva la IP/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/COOKIE_SECURE/)).not.toBeInTheDocument()
+    })
+
+    it('sin túnel todo queda como antes', async () => {
+      montar(['192.168.1.20'])
+      await screen.findByRole('img')
+      expect(screen.getByText(/^http:\/\/192\.168\.1\.20/)).toBeInTheDocument()
+      expect(screen.queryByText(/Sin internet/)).not.toBeInTheDocument()
+    })
+
+    it('con túnel pero sin red del local igual muestra el QR', async () => {
+      montar([], true, 'https://x.trycloudflare.com')
+      expect(await screen.findByRole('img')).toBeInTheDocument()
+      expect(screen.queryByText(/no está conectado a una red/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Sin internet/)).not.toBeInTheDocument()
+    })
   })
 })

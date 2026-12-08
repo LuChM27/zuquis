@@ -6,19 +6,22 @@ import { enlaceCelular } from '../lib/celular'
 import { Aviso } from './formulario'
 
 /**
- * QR para abrir el sistema en un celular de la red del local (#65). Solo lleva la dirección:
- * cada quien entra con su usuario.
+ * QR para abrir el sistema en un celular (#65). Solo lleva la dirección: cada quien entra con su
+ * usuario. Con el túnel de Cloudflare (#70) abre por HTTPS desde cualquier red, y la IP del local
+ * queda de respaldo para cuando no hay internet.
  */
 export function QrCelular() {
   const acceso = useQuery({
     queryKey: ['sistema', 'acceso'],
-    queryFn: () => api<{ direcciones: string[]; sesion_celular: boolean }>('/sistema/acceso'),
+    queryFn: () => api<{ direcciones: string[]; sesion_celular: boolean; tunel: string | null }>('/sistema/acceso'),
     // La IP puede cambiar si el router la reasigna: se pide de nuevo cada vez que se abre.
     staleTime: 0,
     gcTime: 0,
   })
   const [principal, ...otras] = acceso.data?.direcciones ?? []
-  const enlace = principal ? enlaceCelular(principal, window.location) : null
+  const porIp = principal ? enlaceCelular(principal, window.location) : null
+  const tunel = acceso.data?.tunel ?? null
+  const enlace = tunel ? `${tunel}/` : porIp
   const [imagen, setImagen] = useState<string | null>(null)
   const [copiado, setCopiado] = useState(false)
 
@@ -60,27 +63,33 @@ export function QrCelular() {
           {copiado ? 'Copiado' : 'Copiar enlace'}
         </button>
       </div>
-      {acceso.data.sesion_celular === false && (
+      {tunel && porIp && <p className="text-sm text-cafe-medio">Sin internet: {porIp}</p>}
+      {tunel && (
+        <Aviso tono="aviso">Esta dirección cambia cuando se reinicia el PC: si el celular no abre, vuelve a escanear el QR.</Aviso>
+      )}
+      {!tunel && acceso.data.sesion_celular === false && (
         <Aviso>
           Esta instalación no mantiene la sesión en el celular: el mesero tendrá que volver a ingresar cada vez que recargue. Quien
           instaló el sistema debe poner COOKIE_SECURE=false (ver la guía de celulares).
         </Aviso>
       )}
-      {otras.length > 0 && (
+      {!tunel && otras.length > 0 && (
         <p className="text-sm text-cafe-medio">
           Si no abre, prueba con: {otras.map((ip) => enlaceCelular(ip, window.location)).join(' · ')}
         </p>
       )}
-      <div className="grid gap-2 text-left">
-        <Aviso tono="aviso">
-          Conecta los celulares del personal a la red del personal del local (con contraseña), no a la de clientes: por esta red la
-          información viaja sin cifrar.
-        </Aviso>
-        <Aviso tono="aviso">
-          Si el router le cambia la IP al PC, este QR cambia y hay que escanearlo de nuevo. Para que no cambie, reserva la IP del PC
-          en el router (ver la guía de celulares).
-        </Aviso>
-      </div>
+      {!tunel && (
+        <div className="grid gap-2 text-left">
+          <Aviso tono="aviso">
+            Conecta los celulares del personal a la red del personal del local (con contraseña), no a la de clientes: por esta red la
+            información viaja sin cifrar.
+          </Aviso>
+          <Aviso tono="aviso">
+            Si el router le cambia la IP al PC, este QR cambia y hay que escanearlo de nuevo. Para que no cambie, reserva la IP del PC
+            en el router (ver la guía de celulares).
+          </Aviso>
+        </div>
+      )}
     </div>
   )
 }
