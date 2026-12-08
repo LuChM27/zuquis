@@ -146,7 +146,8 @@ export function PorPagar() {
       )}
       <ListaDetalle
         lista={
-          <Tarjeta>
+          // min-w-0: la tabla se desplaza dentro de la tarjeta y no ensancha la página en el celular.
+          <Tarjeta className="min-w-0">
             {(compras.isError || cuotas.isError) && <Aviso>No pudimos cargar todo lo que se debe. Recarga la página.</Aviso>}
             {listo && deudas.length === 0 ? (
               <Vacio>Todo está pagado.</Vacio>
@@ -156,7 +157,7 @@ export function PorPagar() {
                 {lista.length > 0 && (
                   <Tabla
                     columnas={[
-                      { texto: 'Origen' },
+                      { texto: 'Origen', ocultarMovil: true },
                       { texto: 'Concepto' },
                       { texto: 'Vence', orden: 'vence' },
                       { texto: 'Saldo', derecha: true, orden: 'saldo' },
@@ -170,7 +171,7 @@ export function PorPagar() {
                         seleccionada={!!d.compraId && d.compraId === compraElegida}
                         alElegir={() => (d.cuota ? setPagando(d.cuota) : setCompraId(d.compraId))}
                       >
-                        <Celda>
+                        <Celda ocultarMovil>
                           <Chip tono={d.origen === 'compra' ? 'neutro' : 'aviso'}>{d.origen === 'compra' ? 'Compra' : 'Cuota'}</Chip>
                         </Celda>
                         <Celda>
