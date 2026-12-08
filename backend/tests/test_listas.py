@@ -62,6 +62,13 @@ def test_buscar_ignora_tildes_y_mayusculas(db, proveedores):
     assert con("lacteos") == ["Lácteos 50%"]
 
 
+def test_buscar_ignora_mayusculas_con_tilde(db):
+    db.add(Proveedor(sede_id=SEDE_PRINCIPAL, nombre="ÁNGEL ÑOÑO"))
+    db.flush()
+    encontrados = nombres(db, select(Proveedor).where(buscar("angel nono", Proveedor.nombre)))
+    assert encontrados == ["ÁNGEL ÑOÑO"]
+
+
 def test_buscar_escapa_comodines(db, proveedores):
     encontrados = nombres(db, select(Proveedor).where(buscar("%", Proveedor.nombre)))
     assert encontrados == ["Lácteos 50%"]

@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Query
-from sqlalchemy import ColumnElement, Select, func, or_
+from sqlalchemy import ColumnElement, Select, String, func, or_
 
-_CON_TILDE = "áéíóúüñ"
-_SIN_TILDE = "aeiouun"
+# Mayúsculas con tilde incluidas: lower() no las convierte en bases con locale C.
+_CON_TILDE = "áéíóúüñÁÉÍÓÚÜÑ"
+_SIN_TILDE = "aeiouunaeiouun"
 _TABLA = str.maketrans(_CON_TILDE, _SIN_TILDE)
 
 
@@ -40,12 +41,15 @@ def ordenar(
             },
         )
     col = campos[campo]
+    # Textos sin tildes ni mayúsculas: "Ángela" va con la A sin importar el locale de la base.
+    if isinstance(col.type, String):
+        col = sin_tildes(col)
     primero = col.desc().nulls_last() if desc else col.asc().nulls_last()
     return consulta.order_by(None).order_by(primero, *defecto)
 
 
 def sin_tildes(col: ColumnElement) -> ColumnElement:
-    return func.translate(func.lower(col), _CON_TILDE, _SIN_TILDE)
+    return func.lower(func.translate(col, _CON_TILDE, _SIN_TILDE))
 
 
 def buscar(q: str | None, *cols: ColumnElement) -> ColumnElement | None:

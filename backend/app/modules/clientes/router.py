@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -7,6 +8,7 @@ from app.core.db import obtener_db
 from app.core.deps import Contexto, requiere, requiere_alguno
 from app.modules.clientes import service
 from app.modules.clientes.schemas import ClienteCrear, ClienteEditar, ClienteSalida, Historial
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina
 
 router = APIRouter(tags=["Clientes"])
@@ -21,10 +23,16 @@ def listar_clientes(
     params: ParamsPagina = Depends(),
     q: str | None = Query(None, description="Parte del nombre o del teléfono"),
     incluir_inactivos: bool = Query(False),
+    estado: Literal["activos", "inactivos", "todos"] | None = Query(
+        None, description="Reemplaza a incluir_inactivos"
+    ),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector),
     db: Session = Depends(obtener_db),
 ):
-    items, total = service.listar(db, ctx, params, q, incluir_inactivos)
+    if estado is None:
+        estado = "todos" if incluir_inactivos else "activos"
+    items, total = service.listar(db, ctx, params, q, estado, orden.orden)
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 

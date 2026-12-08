@@ -13,6 +13,7 @@ from app.modules.produccion.schemas import (
     ProduccionSalida,
     ProduccionVistaPrevia,
 )
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
 
 router = APIRouter(tags=["Producción"])
@@ -23,10 +24,15 @@ def listar(
     params: ParamsPagina = Depends(),
     rango: RangoFechas = Depends(),
     producto_id: uuid.UUID | None = Query(None),
+    anulada: bool | None = Query(None),
+    q: str | None = Query(None, max_length=100, description="Producto"),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(requiere_alguno("produccion.crear", "inventario.ver")),
     db: Session = Depends(obtener_db),
 ):
-    items, total = service.listar(db, ctx, params, rango, producto_id)
+    items, total = service.listar(
+        db, ctx, params, rango, producto_id, anulada=anulada, q=q, orden=orden.orden
+    )
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 

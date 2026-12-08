@@ -28,6 +28,7 @@ from app.modules.produccion.schemas import (
 from app.shared.dinero import ESCALA_CANTIDAD, dividir_costo
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, hoy
+from app.shared.listas import buscar, ordenar
 from app.shared.paginacion import ParamsPagina, RangoFechas, paginar
 
 
@@ -239,12 +240,30 @@ def listar(
     params: ParamsPagina,
     rango: RangoFechas,
     producto_id: uuid.UUID | None,
+    *,
+    anulada: bool | None = None,
+    q: str | None = None,
+    orden: str | None = None,
 ) -> tuple[list[ProduccionSalida], int]:
     consulta = (
         select(Produccion)
+        .join(Producto, Producto.id == Produccion.producto_id)
         .where(Produccion.sede_id == ctx.sede_id)
-        .order_by(Produccion.fecha.desc())
     )
+    consulta = ordenar(
+        consulta,
+        orden,
+        {
+            "fecha": Produccion.fecha,
+            "producto": Producto.nombre,
+            "cantidad": Produccion.cantidad_producida,
+        },
+        [Produccion.fecha.desc()],
+    )
+    if anulada is not None:
+        consulta = consulta.where(Produccion.anulada == anulada)
+    if (condicion := buscar(q, Producto.nombre)) is not None:
+        consulta = consulta.where(condicion)
     if producto_id:
         consulta = consulta.where(Produccion.producto_id == producto_id)
     if rango.desde:

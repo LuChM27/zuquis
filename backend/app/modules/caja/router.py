@@ -1,6 +1,7 @@
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
@@ -18,6 +19,7 @@ from app.modules.caja.schemas import (
     SesionSalida,
     VistaCierre,
 )
+from app.shared.listas import ParamsOrden
 from app.shared.paginacion import Pagina, ParamsPagina
 from app.shared.pdf import html_a_pdf
 
@@ -89,10 +91,12 @@ def cerrar_caja(
 @router.get("/caja/sesiones", response_model=Pagina[SesionResumen])
 def historial(
     params: ParamsPagina = Depends(),
+    estado: Literal["abierta", "cerrada"] | None = Query(None),
+    orden: ParamsOrden = Depends(),
     ctx: Contexto = Depends(lector_historial),
     db: Session = Depends(obtener_db),
 ):
-    items, total = cierre.listar(db, ctx, params)
+    items, total = cierre.listar(db, ctx, params, estado=estado, orden=orden.orden)
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 
