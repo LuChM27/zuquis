@@ -227,6 +227,9 @@ def _borrar_todo(db: Session, ctx: Contexto, nombre: str, tipo: Tipo, obj) -> No
         raise
     db.expunge(obj)
     db.expire_all()  # lo que la sesión tenía en memoria pudo cambiar o irse
+    # La auditoría se inserta DESPUÉS de apagar la marca: la marca solo habilita borrar libros y
+    # la auditoría nunca se borra, así que no debe escribirse con ella encendida. Va en la misma
+    # transacción: o se borra todo y queda el rastro, o no pasa nada.
     auditar(
         db,
         ctx,
@@ -250,6 +253,8 @@ def borrar(
     obj = _registro(db, ctx, tipo, id_)
     if modo == "todo":
         _con_todo(nombre)
+    # Las reglas van ANTES de la confirmación: un error de permiso o de «no se puede borrar» se
+    # dice antes que un nombre mal escrito (no tiene sentido pedir confirmar algo que no se puede).
     _reglas(db, ctx, nombre, obj)
     etiqueta = obj.nombre
     if modo == "todo":

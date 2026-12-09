@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import case, func, literal, select
+from sqlalchemy import case, exists, func, literal, select
 from sqlalchemy.orm import Session, aliased
 
 from app.modules.auth.models import Usuario
@@ -276,7 +276,18 @@ def domicilios_por(db: Session, p: Periodo) -> list[dict]:
         .group_by(Domiciliario.nombre)
         .order_by(func.sum(Domicilio.valor).desc())
     ).all()
-    return [{"domiciliario": d, "n": int(n), "valor": int(v)} for d, n, v in filas]
+    resultado = [{"domiciliario": d, "n": int(n), "valor": int(v)} for d, n, v in filas]
+    # Al borrar un domiciliario con todo su historial se van sus domicilios pero las ventas
+    # conservan su valor de domicilio: se cuentan aparte para que el reporte cuadre con los totales.
+    sin_fila = ~exists().where(Domicilio.venta_id == Venta.id)
+    n, valor = db.execute(
+        select(func.count(), _suma(Venta.valor_domicilio)).where(
+            *_del_periodo(p), Venta.valor_domicilio > 0, sin_fila
+        )
+    ).one()
+    if n:
+        resultado.append({"domiciliario": "Domiciliario borrado", "n": int(n), "valor": int(valor)})
+    return resultado
 
 
 def propinas_por_dia(db: Session, p: Periodo) -> list[dict]:

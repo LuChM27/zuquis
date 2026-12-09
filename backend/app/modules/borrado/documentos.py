@@ -7,7 +7,7 @@ en `libros.py`.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 
@@ -24,7 +24,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.elements import ClauseElement, ColumnElement
 
 from app.core.modelo import Base
 from app.shared.fechas import a_local
@@ -37,10 +37,11 @@ def _t(nombre: str) -> Table:
 def en(columna: ColumnElement, ids) -> ColumnElement:
     """`columna IN ids` sin el tope de 65.535 parámetros de PostgreSQL: una colección de Python
     viaja como UN solo arreglo (`= ANY(:arreglo)`), de cualquier tamaño; una subconsulta
-    se deja tal cual."""
-    if isinstance(ids, set | frozenset | list | tuple):
-        return columna == any_(bindparam(None, list(ids), type_=ARRAY(columna.type)))
-    return columna.in_(ids)
+    se deja tal cual. Cualquier iterable (p. ej. `dict.keys()`, un generador) cuenta como
+    colección; lo que no lo es (una consulta o subconsulta de SQLAlchemy) va con IN."""
+    if isinstance(ids, ClauseElement) or not isinstance(ids, Iterable):
+        return columna.in_(ids)
+    return columna == any_(bindparam(None, list(ids), type_=ARRAY(columna.type)))
 
 
 def _ids(db: Session, consulta) -> set[uuid.UUID]:
@@ -271,6 +272,9 @@ ETIQUETAS_DOC = {
 }
 
 
+_CON_NUMERO = {"ventas", "pedidos", "encargos", "compras"}
+
+
 def _consulta_ejemplos(tipo: str, ids):
     """(numero, descripcion, fecha, total) de cada documento."""
     nada = literal(None)
@@ -320,8 +324,12 @@ def _documentos(db: Session, conjunto: Conjunto) -> list[dict]:
         if not ids:
             continue
         consulta = _consulta_ejemplos(nombre, ids)
-        fecha = consulta.selected_columns[2]
-        filas = db.execute(consulta.order_by(fecha.desc()).limit(5)).all()
+        columnas = consulta.selected_columns
+        fecha = columnas[2]
+        # Desempate estable: a igual fecha, el número (o el id si el documento no tiene) mayor.
+        desempate = columnas[0] if nombre in _CON_NUMERO else _t(nombre).c.id
+        orden = (fecha.desc(), desempate.desc().nulls_last(), _t(nombre).c.id.desc())
+        filas = db.execute(consulta.order_by(*orden).limit(5)).all()
         documentos.append(
             {
                 "tipo": nombre,
@@ -345,22 +353,29 @@ def _cierres(db: Session, condicion: ColumnElement) -> list[dict]:
     """Cada caja (cerrada o la de hoy) que cambia, en cuánto: −Σ lo que se borra de ella."""
     cm, cs = _t("caja_movimientos"), _t("caja_sesiones")
     filas = db.execute(
-        select(cs.c.id, cs.c.abierta_en, cs.c.estado, func.sum(cm.c.monto))
+        select(cs.c.id, cs.c.abierta_en, cs.c.estado, cm.c.metodo_pago_id, func.sum(cm.c.monto))
         .join(cs, cs.c.id == cm.c.caja_sesion_id)
         .where(condicion)
-        .group_by(cs.c.id, cs.c.abierta_en, cs.c.estado)
-        .order_by(cs.c.abierta_en)
+        .group_by(cs.c.id, cs.c.abierta_en, cs.c.estado, cm.c.metodo_pago_id)
+        .order_by(cs.c.abierta_en, cs.c.id)
     ).all()
-    return [
-        {
-            "caja_sesion_id": str(sesion),
-            "fecha": _fecha(abierta_en),
-            "abierta": estado == "abierta",
-            "cambio": -int(suma),
-        }
-        for sesion, abierta_en, estado, suma in filas
-        if suma
-    ]
+    nombres = dict(db.execute(select(_t("metodos_pago").c.id, _t("metodos_pago").c.nombre)).all())
+    cierres: dict[uuid.UUID, dict] = {}
+    for sesion, abierta_en, estado, metodo, suma in filas:
+        cierre = cierres.setdefault(
+            sesion,
+            {
+                "caja_sesion_id": str(sesion),
+                "fecha": _fecha(abierta_en),
+                "abierta": estado == "abierta",
+                "cambio": 0,
+                "metodos": [],
+            },
+        )
+        cierre["cambio"] -= int(suma)
+        if suma:  # solo los métodos que cambian; la caja aparece aunque su neto sea 0
+            cierre["metodos"].append({"metodo": nombres.get(metodo, ""), "cambio": -int(suma)})
+    return list(cierres.values())
 
 
 def resumen(
