@@ -5,7 +5,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-from app.modules.borrado import documentos
+from app.modules.borrado import documentos, libros
 from app.modules.inventario import motor
 from tests.conftest import SEDE_PRINCIPAL
 from tests.fixtures_compuestos import crear_compuesto, pagar
@@ -516,7 +516,7 @@ def test_falla_a_mitad_no_borra_nada(cliente, admin, carta, metodos, caja_abiert
     def falla(*a, **k):
         raise RuntimeError("falla a propósito")
 
-    monkeypatch.setattr(documentos, "recalcular_arqueos", falla)
+    monkeypatch.setattr(libros, "recalcular_arqueos", falla)
     with pytest.raises(RuntimeError):
         borrar_todo(cliente, admin, "productos", carta["croissant"]["id"], CROISSANT)
 
@@ -684,7 +684,7 @@ def test_en_no_tiene_el_tope_de_parametros(db):
 def test_lotes_chicos_dan_el_mismo_resultado(
     cliente, admin, carta, metodos, caja_abierta, db, monkeypatch
 ):
-    monkeypatch.setattr(documentos, "TAMANO_LOTE", 2)
+    monkeypatch.setattr(libros, "TAMANO_LOTE", 2)
     con = con_croissant(cliente, admin, carta, metodos, n_pastel=2)
     solo_pastel(cliente, admin, carta, metodos)
     cerrar_cuadrada(cliente, admin)
@@ -701,7 +701,7 @@ def test_lotes_chicos_dan_el_mismo_resultado(
 def test_faltante_se_reabre_con_lotes_chicos(
     cliente, admin, carta, metodos, caja_abierta, db, monkeypatch
 ):
-    monkeypatch.setattr(documentos, "TAMANO_LOTE", 1)
+    monkeypatch.setattr(libros, "TAMANO_LOTE", 1)
     test_compra_borrada_reabre_el_faltante_que_regularizo(
         cliente, admin, carta, metodos, caja_abierta, db
     )

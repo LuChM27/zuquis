@@ -19,6 +19,7 @@ from app.modules.auditoria.service import auditar
 from app.modules.auth.models import SesionRefresh, Usuario
 from app.modules.auth.service import revocar_familia
 from app.modules.borrado import documentos
+from app.modules.borrado import libros as libros_mod
 from app.modules.carta.models import Categoria, Modificador, Producto
 from app.modules.clientes.models import Cliente
 from app.modules.compras.models import Proveedor
@@ -203,16 +204,16 @@ def _marca(db: Session, valor: str) -> None:
 def _borrar_todo(db: Session, ctx: Contexto, nombre: str, tipo: Tipo, obj) -> None:
     etiqueta, id_ = obj.nombre, obj.id
     tabla = tipo.modelo.__tablename__
-    libros = documentos.Libros()
+    libros = libros_mod.Libros()
     try:
         conjunto = documentos.reunir(db, ctx.sede_id, nombre, id_)
         _marca(db, "on")
-        documentos.borrar_documentos(db, conjunto, libros)
-        documentos.borrar_lo_propio(db, nombre, id_, libros)
+        libros_mod.borrar_documentos(db, conjunto, libros)
+        libros_mod.borrar_lo_propio(db, nombre, id_, libros)
         _borrar_propias(db, tipo, id_)
         db.execute(delete(tipo.modelo.__table__).where(tipo.modelo.__table__.c.id == id_))
         libros.conteos[tabla] += 1
-        documentos.recalcular(db, libros)
+        libros_mod.recalcular(db, libros)
         _marca(db, "off")
     except IntegrityError as e:
         # Algo que las reglas no conocen todavía lo usa. No se borra nada.
