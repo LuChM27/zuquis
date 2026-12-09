@@ -108,3 +108,121 @@ it('si al borrar aparece un uso, el aviso se actualiza y ofrece mantener el hist
   await userEvent.click(await screen.findByRole('button', { name: 'Borrar «Ana»' }))
   expect(await screen.findByRole('button', { name: 'Borrar y mantener el historial' })).toBeInTheDocument()
 })
+
+describe('Borrar con todo su historial', () => {
+  const USO = { nombre: 'Croissant', usos: [{ etiqueta: 'ventas', cantidad: 210 }], en_uso: true }
+  const TODO = {
+    nombre: 'Croissant',
+    documentos: [
+      { tipo: 'ventas', etiqueta: 'ventas', cantidad: 210, ejemplos: [{ numero: '1042', fecha: '2026-12-03', total: 45000 }] },
+      { tipo: 'pedidos', etiqueta: 'pedidos', cantidad: 3, ejemplos: [{ numero: '7', fecha: '2026-12-02', total: 12000 }] },
+      { tipo: 'encargos', etiqueta: 'encargos', cantidad: 1, ejemplos: [{ numero: '9', fecha: '2026-12-01', total: 80000 }] },
+    ],
+    cierres: [
+      { caja_sesion_id: 'c1', fecha: '2026-12-03', abierta: false, cambio: -45000 },
+      { caja_sesion_id: 'c2', fecha: '2026-12-08', abierta: true, cambio: -9000 },
+    ],
+    existencias: true,
+  }
+  let respuestaBorrar: Response
+
+  function montarTodo(conTodo?: boolean) {
+    llamadas = []
+    respuestaBorrar = new Response(null, { status: 204 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        llamadas.push({ url, metodo: init?.method ?? 'GET' })
+        if (url.endsWith('/impacto-todo')) return new Response(JSON.stringify(TODO), { status: 200 })
+        if (url.endsWith('/impacto')) return new Response(JSON.stringify(USO), { status: 200 })
+        return respuestaBorrar
+      }),
+    )
+    const SES: Sesion = {
+      estado: { tipo: 'autenticado', yo: { usuario: { id: 'u1', nombre: 'Ana', email: 'a@z.local' }, sede: SEDE, sedes: [SEDE], roles: [], permisos: ['registros.borrar'] } },
+      iniciar: async () => {},
+      cerrar: async () => {},
+      adoptar: async () => {},
+      puede: () => true,
+    }
+    const alBorrado = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ContextoSesion.Provider value={SES}>
+          <ProveedorAvisos>
+            <BotonBorrar tipo="productos" id="p1" nombre="Croissant" conTodo={conTodo} alBorrado={alBorrado} />
+          </ProveedorAvisos>
+        </ContextoSesion.Provider>
+      </QueryClientProvider>,
+    )
+    return alBorrado
+  }
+
+  async function abrirPaso() {
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Borrar con todo su historial' }))
+  }
+
+  it('con uso ofrece borrar con todo su historial', async () => {
+    montarTodo()
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    const botones = (await screen.findAllByRole('button')).map((b) => b.textContent)
+    expect(botones.indexOf('Borrar con todo su historial')).toBeGreaterThan(botones.indexOf('Borrar y mantener el historial'))
+  })
+
+  it('muestra documentos, cierres y existencias antes de confirmar', async () => {
+    montarTodo()
+    await abrirPaso()
+    expect(await screen.findByText('Se borran completos: 210 ventas, 3 pedidos y 1 encargo.')).toBeInTheDocument()
+    expect(screen.getByText('Venta 1042 · 3/12 · $45.000')).toBeInTheDocument()
+    expect(screen.getByText('y 209 más')).toBeInTheDocument()
+    expect(screen.getByText('El cierre del 3/12 cambia en −$45.000')).toBeInTheDocument()
+    expect(screen.getByText('La caja de hoy cambia en −$9.000')).toBeInTheDocument()
+    expect(screen.getByText('Las existencias se recalculan como si esos documentos no hubieran existido.')).toBeInTheDocument()
+  })
+
+  it('borrar todo se habilita solo con el nombre exacto', async () => {
+    montarTodo()
+    await abrirPaso()
+    const campo = await screen.findByLabelText('Escribe «Croissant» para confirmar')
+    const boton = screen.getByRole('button', { name: 'Borrar todo' })
+    expect(boton).toBeDisabled()
+    await userEvent.type(campo, 'croissant')
+    expect(boton).toBeDisabled()
+    await userEvent.clear(campo)
+    await userEvent.type(campo, 'Croissant ')
+    expect(boton).toBeDisabled()
+    await userEvent.clear(campo)
+    await userEvent.type(campo, 'Croissant')
+    expect(boton).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(await screen.findByRole('button', { name: 'Borrar y mantener el historial' })).toBeInTheDocument()
+  })
+
+  it('envía modo=todo con la confirmación y cierra', async () => {
+    const alBorrado = montarTodo()
+    await abrirPaso()
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Croissant')
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    await waitFor(() => expect(alBorrado).toHaveBeenCalled())
+    expect(llamadas.some((l) => l.metodo === 'DELETE' && l.url.endsWith('/borrado/productos/p1?modo=todo&confirmacion=Croissant'))).toBe(true)
+  })
+
+  it('un 409 CONFIRMACION muestra el mensaje y deja el paso abierto', async () => {
+    const alBorrado = montarTodo()
+    await abrirPaso()
+    respuestaBorrar = new Response(JSON.stringify({ codigo: 'CONFIRMACION', mensaje: 'Escribe el nombre exacto para confirmar.' }), { status: 409 })
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Croissant')
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    expect(await screen.findByText('Escribe el nombre exacto para confirmar.')).toBeInTheDocument()
+    expect(alBorrado).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Borrar todo' })).toBeInTheDocument()
+  })
+
+  it('sin conTodo no aparece la tercera opción', async () => {
+    montarTodo(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    expect(await screen.findByRole('button', { name: 'Borrar y mantener el historial' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Borrar con todo su historial' })).not.toBeInTheDocument()
+  })
+})
