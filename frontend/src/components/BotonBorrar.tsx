@@ -27,7 +27,7 @@ const lista = (usos: Impacto['usos']) => {
 interface ImpactoTodo {
   nombre: string
   documentos: { tipo: string; etiqueta: string; cantidad: number; ejemplos: { numero: string | null; descripcion: string | null; fecha: string; total: number }[] }[]
-  cierres: { caja_sesion_id: string; fecha: string; abierta: boolean; cambio: number }[]
+  cierres: { caja_sesion_id: string; fecha: string; abierta: boolean; cambio: number; metodos?: { metodo: string; cambio: number }[] }[]
   existencias: boolean
 }
 
@@ -208,6 +208,7 @@ function DialogoBorrar({
                 {t.cierres.map((c) => (
                   <li key={c.caja_sesion_id}>
                     {c.abierta ? 'La caja de hoy cambia en' : `El cierre del ${diaMes(c.fecha)} cambia en`} {pesos(c.cambio)}
+                    {c.metodos && c.metodos.length > 0 && ` (${c.metodos.map((m) => `${m.metodo} ${pesos(m.cambio)}`).join(', ')})`}
                   </li>
                 ))}
               </ul>

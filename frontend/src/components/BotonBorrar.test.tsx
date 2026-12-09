@@ -327,4 +327,24 @@ describe('Borrar con todo su historial', () => {
     const campo = await screen.findByLabelText('Escribe «Croissant» para confirmar')
     await waitFor(() => expect(campo).toHaveFocus())
   })
+
+  it('un cierre con neto 0 muestra cuánto cambia cada método', async () => {
+    montarTodo(undefined, {
+      ...TODO,
+      cierres: [
+        {
+          caja_sesion_id: 'c1',
+          fecha: '2026-12-03',
+          abierta: false,
+          cambio: 0,
+          metodos: [
+            { metodo: 'Efectivo', cambio: -45000 },
+            { metodo: 'Nequi', cambio: 45000 },
+          ],
+        },
+      ],
+    })
+    await abrirPaso()
+    expect(await screen.findByText('El cierre del 3/12 cambia en $0 (Efectivo −$45.000, Nequi $45.000)')).toBeInTheDocument()
+  })
 })
