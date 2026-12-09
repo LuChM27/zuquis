@@ -1,5 +1,7 @@
 """Los libros solo se borran dentro de un «borrar todo»; la auditoría nunca."""
 
+import uuid
+
 import pytest
 from sqlalchemy import text
 
@@ -660,3 +662,107 @@ def test_metodo_de_pago_se_lleva_lo_pagado_con_el(cliente, admin, carta, metodos
     ).one()
     assert (esperado_, contado) == (100000 + 4500, 100000 + 4500 + 28500)
     sano(db)
+
+
+# --- Historiales grandes y otra sede (revisión final) ----------------------------------------
+
+
+def test_en_no_tiene_el_tope_de_parametros(db):
+    """Un IN de 70.000 ids revienta en PostgreSQL (65.535 parámetros); `en` manda un arreglo."""
+    from sqlalchemy import func, select
+
+    lotes = documentos._t("lotes")
+    ids = [uuid.uuid4() for _ in range(70_000)]
+    consulta = select(func.count()).select_from(lotes).where(documentos.en(lotes.c.id, ids))
+    assert db.scalar(consulta) == 0
+    assert (
+        db.scalar(select(func.count()).select_from(lotes).where(documentos.en(lotes.c.id, set())))
+        == 0
+    )
+
+
+def test_lotes_chicos_dan_el_mismo_resultado(
+    cliente, admin, carta, metodos, caja_abierta, db, monkeypatch
+):
+    monkeypatch.setattr(documentos, "TAMANO_LOTE", 2)
+    con = con_croissant(cliente, admin, carta, metodos, n_pastel=2)
+    solo_pastel(cliente, admin, carta, metodos)
+    cerrar_cuadrada(cliente, admin)
+    antes = impacto_todo(cliente, admin, "productos", carta["croissant"]["id"]).json()
+    assert antes["documentos"][0]["cantidad"] == 1
+    assert (
+        borrar_todo(cliente, admin, "productos", carta["croissant"]["id"], CROISSANT).status_code
+        == 204
+    )
+    assert cuantos(db, "ventas WHERE id = :v", v=con["id"]) == 0
+    sano(db)
+
+
+def test_faltante_se_reabre_con_lotes_chicos(
+    cliente, admin, carta, metodos, caja_abierta, db, monkeypatch
+):
+    monkeypatch.setattr(documentos, "TAMANO_LOTE", 1)
+    test_compra_borrada_reabre_el_faltante_que_regularizo(
+        cliente, admin, carta, metodos, caja_abierta, db
+    )
+
+
+def test_borrar_todo_en_una_sede_no_toca_la_otra(
+    cliente, admin, carta, metodos, caja_abierta, db, crear_usuario, login
+):
+    from app.core.deps import Contexto
+    from app.modules.configuracion.models import Sede
+
+    norte = Sede(nombre="Sede Norte")
+    db.add(norte)
+    db.commit()
+    usuario_b = crear_usuario("admin", sede_id=norte.id)
+    admin_b = login(usuario_b, sede_id=norte.id)
+    ctx_b = Contexto(usuario_id=usuario_b.id, sede_id=norte.id)
+
+    # La otra sede tiene lo mismo, con el mismo nombre, y sus propias ventas y caja.
+    post(cliente, admin_b, "/metodos-pago", {"nombre": "Efectivo", "es_efectivo": True})
+    metodos_b = {
+        m["nombre"]: m["id"] for m in cliente.get(f"{API}/metodos-pago", headers=admin_b).json()
+    }
+    cat = post(cliente, admin_b, "/categorias", {"nombre": "Panadería"})
+    croissant_b = post(
+        cliente,
+        admin_b,
+        "/productos",
+        {"categoria_id": cat["id"], "nombre": CROISSANT, "tipo": "lote", "precio": 7500},
+    )
+    lote(db, ctx_b, "producto", croissant_b["id"], "8", "2000")
+    r = cliente.post(f"{API}/caja/abrir", headers=admin_b, json={"base_inicial": 100000})
+    assert r.status_code == 201, r.text
+    venta_b = venta_simple(cliente, admin_b, metodos_b, [(croissant_b, 1)], 7500)
+    cerrar_cuadrada(cliente, admin_b)
+    antes = {
+        t: cuantos(db, f"{t} WHERE sede_id = :s", s=norte.id)
+        for t in (
+            "ventas",
+            "venta_items",
+            "lotes",
+            "movimientos_inventario",
+            "caja_movimientos",
+            "caja_sesiones",
+        )
+    }
+    arqueo = (
+        "SELECT a.esperado, a.contado FROM caja_arqueos a "
+        "JOIN caja_sesiones s ON s.id = a.caja_sesion_id WHERE s.sede_id = :s"
+    )
+    arqueo_b = db.execute(text(arqueo), {"s": norte.id}).all()
+
+    con_croissant(cliente, admin, carta, metodos)
+    cerrar_cuadrada(cliente, admin)
+    r = borrar_todo(cliente, admin, "productos", carta["croissant"]["id"], CROISSANT)
+    assert r.status_code == 204, r.text
+
+    despues = {t: cuantos(db, f"{t} WHERE sede_id = :s", s=norte.id) for t in antes}
+    assert despues == antes
+    assert cuantos(db, "ventas WHERE id = :v", v=venta_b["id"]) == 1
+    assert cuantos(db, "productos WHERE id = :p", p=croissant_b["id"]) == 1
+    assert db.execute(text(arqueo), {"s": norte.id}).all() == arqueo_b
+    assert motor.stock(db, norte.id, "producto", uuid.UUID(croissant_b["id"])) == 7
+    assert motor.verificar(db, norte.id)[1] == []

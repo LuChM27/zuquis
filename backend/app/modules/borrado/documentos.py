@@ -15,7 +15,21 @@ from dataclasses import dataclass, field, fields
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Table, and_, delete, false, func, literal, or_, select, tuple_, update
+from sqlalchemy import (
+    ARRAY,
+    Table,
+    and_,
+    any_,
+    bindparam,
+    delete,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -25,6 +39,18 @@ from app.shared.fechas import a_local
 
 def _t(nombre: str) -> Table:
     return Base.metadata.tables[nombre]
+
+
+TAMANO_LOTE = 10_000  # tuplas por consulta donde no cabe un arreglo (ver _reabrir_faltantes)
+
+
+def en(columna: ColumnElement, ids) -> ColumnElement:
+    """`columna IN ids` sin el tope de 65.535 parámetros de PostgreSQL: una colección de Python
+    viaja como UN solo arreglo (`= ANY(:arreglo)`), de cualquier tamaño; una subconsulta
+    se deja tal cual."""
+    if isinstance(ids, set | frozenset | list | tuple):
+        return columna == any_(bindparam(None, list(ids), type_=ARRAY(columna.type)))
+    return columna.in_(ids)
 
 
 def _ids(db: Session, consulta) -> set[uuid.UUID]:
@@ -110,8 +136,8 @@ def _por_proveedor(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Conjunto:
 
 
 def _por_cliente(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Conjunto:
-    en = _t("encargos")
-    return Conjunto(encargos=_ids(db, select(en.c.id).where(en.c.cliente_id == id_)))
+    enc = _t("encargos")
+    return Conjunto(encargos=_ids(db, select(enc.c.id).where(enc.c.cliente_id == id_)))
 
 
 def _por_domiciliario(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Conjunto:
@@ -166,22 +192,22 @@ REGLAS_TODO: dict[str, Callable[[Session, uuid.UUID, uuid.UUID], Conjunto]] = {
 def reunir(db: Session, sede_id: uuid.UUID, tipo: str, id_: uuid.UUID) -> Conjunto:
     """La regla del tipo más las cadenas, hasta que no aparece nada nuevo."""
     c = REGLAS_TODO[tipo](db, sede_id, id_)
-    pe, en, ga, cu = _t("pedidos"), _t("encargos"), _t("gastos"), _t("cuotas_gasto")
+    pe, en_, ga, cu = _t("pedidos"), _t("encargos"), _t("gastos"), _t("cuotas_gasto")
     while True:
         antes = c.tamano()
         # venta ⇒ su pedido y su encargo; pedido y encargo ⇒ su venta.
-        c.pedidos |= _ids(db, select(pe.c.id).where(pe.c.venta_id.in_(c.ventas)))
-        c.encargos |= _ids(db, select(en.c.id).where(en.c.venta_id.in_(c.ventas)))
-        c.ventas |= _ids(db, select(pe.c.venta_id).where(pe.c.id.in_(c.pedidos)))
-        c.ventas |= _ids(db, select(en.c.venta_id).where(en.c.id.in_(c.encargos)))
+        c.pedidos |= _ids(db, select(pe.c.id).where(en(pe.c.venta_id, c.ventas)))
+        c.encargos |= _ids(db, select(en_.c.id).where(en(en_.c.venta_id, c.ventas)))
+        c.ventas |= _ids(db, select(pe.c.venta_id).where(en(pe.c.id, c.pedidos)))
+        c.ventas |= _ids(db, select(en_.c.venta_id).where(en(en_.c.id, c.encargos)))
         # encargo ⇒ sus gastos (decoración); compuesto ⇒ sus gastos (también los de sus cuotas).
-        cuotas = select(cu.c.id).where(cu.c.compuesto_id.in_(c.compuestos))
+        cuotas = select(cu.c.id).where(en(cu.c.compuesto_id, c.compuestos))
         c.gastos |= _ids(
             db,
             select(ga.c.id).where(
                 or_(
-                    ga.c.encargo_id.in_(c.encargos),
-                    ga.c.compuesto_id.in_(c.compuestos),
+                    en(ga.c.encargo_id, c.encargos),
+                    en(ga.c.compuesto_id, c.compuestos),
                     ga.c.cuota_id.in_(cuotas),
                 )
             ),
@@ -194,24 +220,24 @@ def reunir(db: Session, sede_id: uuid.UUID, tipo: str, id_: uuid.UUID) -> Conjun
 
 
 def _ref(tabla: Table, tipo: str, ids) -> ColumnElement:
-    return and_(tabla.c.referencia_tipo == tipo, tabla.c.referencia_id.in_(ids))
+    return and_(tabla.c.referencia_tipo == tipo, en(tabla.c.referencia_id, ids))
 
 
 def _items_pedido(c: Conjunto):
     pi = _t("pedido_items")
-    return select(pi.c.id).where(pi.c.pedido_id.in_(c.pedidos))
+    return select(pi.c.id).where(en(pi.c.pedido_id, c.pedidos))
 
 
 def _abonos(c: Conjunto):
     ab = _t("encargo_abonos")
-    return select(ab.c.id).where(ab.c.encargo_id.in_(c.encargos))
+    return select(ab.c.id).where(en(ab.c.encargo_id, c.encargos))
 
 
 def _lotes(db: Session, c: Conjunto) -> set[uuid.UUID]:
     """Lotes que nacieron de los documentos: los de sus compras y los de sus producciones."""
     ci, pr = _t("compra_items"), _t("producciones")
-    return _ids(db, select(ci.c.lote_id).where(ci.c.compra_id.in_(c.compras))) | _ids(
-        db, select(pr.c.lote_resultante_id).where(pr.c.id.in_(c.producciones))
+    return _ids(db, select(ci.c.lote_id).where(en(ci.c.compra_id, c.compras))) | _ids(
+        db, select(pr.c.lote_resultante_id).where(en(pr.c.id, c.producciones))
     )
 
 
@@ -222,7 +248,7 @@ def _inventario(c: Conjunto, lotes: set[uuid.UUID]) -> ColumnElement:
         _ref(mi, "pedido_item", _items_pedido(c)),
         _ref(mi, "compra", c.compras),
         _ref(mi, "produccion", c.producciones),
-        mi.c.lote_id.in_(lotes),
+        en(mi.c.lote_id, lotes),
     )
 
 
@@ -269,7 +295,7 @@ def _consulta_ejemplos(tipo: str, ids):
     nada = literal(None)
     if tipo == "ventas":
         t = _t("ventas")
-        return select(t.c.numero, nada, t.c.fecha, t.c.total).where(t.c.id.in_(ids))
+        return select(t.c.numero, nada, t.c.fecha, t.c.total).where(en(t.c.id, ids))
     if tipo == "pedidos":
         t, pi = _t("pedidos"), _t("pedido_items")
         total = (
@@ -277,27 +303,27 @@ def _consulta_ejemplos(tipo: str, ids):
             .where(pi.c.pedido_id == t.c.id, pi.c.estado == "activo")
             .scalar_subquery()
         )
-        return select(t.c.numero, t.c.identificacion, t.c.fecha, total).where(t.c.id.in_(ids))
+        return select(t.c.numero, t.c.identificacion, t.c.fecha, total).where(en(t.c.id, ids))
     if tipo == "encargos":
         t = _t("encargos")
-        return select(t.c.numero, t.c.descripcion, t.c.creado_en, t.c.total).where(t.c.id.in_(ids))
+        return select(t.c.numero, t.c.descripcion, t.c.creado_en, t.c.total).where(en(t.c.id, ids))
     if tipo == "compras":
         t = _t("compras")
         return select(t.c.numero_factura_proveedor, nada, t.c.fecha, t.c.total).where(
-            t.c.id.in_(ids)
+            en(t.c.id, ids)
         )
     if tipo == "producciones":
         t, p = _t("producciones"), _t("productos")
         return (
             select(nada, p.c.nombre, t.c.fecha, t.c.costo_total)
             .join(p, p.c.id == t.c.producto_id)
-            .where(t.c.id.in_(ids))
+            .where(en(t.c.id, ids))
         )
     if tipo == "gastos":
         t = _t("gastos")
-        return select(nada, t.c.descripcion, t.c.fecha, t.c.monto).where(t.c.id.in_(ids))
+        return select(nada, t.c.descripcion, t.c.fecha, t.c.monto).where(en(t.c.id, ids))
     t = _t("gastos_compuestos")
-    return select(nada, t.c.descripcion, t.c.desde, t.c.total).where(t.c.id.in_(ids))
+    return select(nada, t.c.descripcion, t.c.desde, t.c.total).where(en(t.c.id, ids))
 
 
 def _fecha(valor) -> str | None:
@@ -394,17 +420,21 @@ def _borrar(db: Session, libros: Libros, tabla: str, condicion: ColumnElement) -
 
 def _reabrir_faltantes(db: Session, filas) -> None:
     """Un faltante regularizado con movimientos que se borran vuelve a quedar abierto por lo
-    que esos movimientos regularizaron. Lo que se tomó de un lote que entró después del
-    faltante fue su regularización (el consumo original solo usó lotes que ya existían). Se
-    cuenta neto: si la venta se anuló, su reverso en el mismo lote también se va."""
+    que esos movimientos regularizaron. Regla: un movimiento borrado cuenta como
+    regularización cuando la fecha_ingreso de su lote es posterior al creado_en del faltante
+    (el consumo original solo usó lotes que ya existían). Se cuenta neto: si la venta se
+    anuló, su reverso en el mismo lote también se va."""
     fa = _t("faltantes_inventario")
     clave = (fa.c.referencia_tipo, fa.c.referencia_id, fa.c.tipo_item, fa.c.item_id)
     claves = {(f.referencia_tipo, f.referencia_id, f.tipo_item, f.item_id) for f in filas}
-    faltantes = db.execute(
-        select(fa.c.id, *clave, fa.c.creado_en).where(
-            tuple_(*clave).in_(claves), fa.c.estado != "anulado"
-        )
-    ).all()
+    lista = list(claves)
+    faltantes = []
+    for i in range(0, len(lista), TAMANO_LOTE):  # cada tupla son 4 parámetros: por lotes
+        faltantes += db.execute(
+            select(fa.c.id, *clave, fa.c.creado_en).where(
+                tuple_(*clave).in_(lista[i : i + TAMANO_LOTE]), fa.c.estado != "anulado"
+            )
+        ).all()
     for f in faltantes:
         propia = (f.referencia_tipo, f.referencia_id, f.tipo_item, f.item_id)
         devuelto = -sum(
@@ -428,7 +458,7 @@ def _reabrir_faltantes(db: Session, filas) -> None:
             )
     ids = [f.id for f in filas]
     db.execute(
-        update(fa).where(fa.c.regularizado_por_mov_id.in_(ids)).values(regularizado_por_mov_id=None)
+        update(fa).where(en(fa.c.regularizado_por_mov_id, ids)).values(regularizado_por_mov_id=None)
     )
 
 
@@ -453,7 +483,7 @@ def borrar_movimientos(db: Session, libros: Libros, condicion: ColumnElement) ->
         return
     libros.lotes |= {f.lote_id for f in filas}
     _reabrir_faltantes(db, filas)
-    _borrar(db, libros, "movimientos_inventario", mi.c.id.in_([f.id for f in filas]))
+    _borrar(db, libros, "movimientos_inventario", en(mi.c.id, [f.id for f in filas]))
 
 
 def borrar_caja(db: Session, libros: Libros, condicion: ColumnElement) -> None:
@@ -471,7 +501,7 @@ def borrar_caja(db: Session, libros: Libros, condicion: ColumnElement) -> None:
 def _borrar_partes(db: Session, libros: Libros, c: Conjunto) -> None:
     t = _t
     vi, do = t("venta_items"), t("domicilios")
-    items_venta = select(vi.c.id).where(vi.c.venta_id.in_(c.ventas))
+    items_venta = select(vi.c.id).where(en(vi.c.venta_id, c.ventas))
     partes = [
         ("venta_item_modificadores", t("venta_item_modificadores").c.venta_item_id, items_venta),
         ("venta_items", vi.c.venta_id, c.ventas),
@@ -493,7 +523,7 @@ def _borrar_partes(db: Session, libros: Libros, c: Conjunto) -> None:
         ("cuotas_gasto", t("cuotas_gasto").c.compuesto_id, c.compuestos),
     ]
     for tabla, columna, ids in partes:
-        _borrar(db, libros, tabla, columna.in_(ids))
+        _borrar(db, libros, tabla, en(columna, ids))
 
 
 def borrar_documentos(db: Session, conjunto: Conjunto, libros: Libros | None = None) -> dict:
@@ -511,14 +541,14 @@ def borrar_documentos(db: Session, conjunto: Conjunto, libros: Libros | None = N
     condicion = or_(_ref(fa, "venta", c.ventas), _ref(fa, "pedido_item", _items_pedido(c)))
     _borrar(db, libros, "faltantes_inventario", condicion)
     borrar_movimientos(db, libros, _inventario(c, lotes))
-    _borrar(db, libros, "mermas", t("mermas").c.lote_id.in_(lotes))
+    _borrar(db, libros, "mermas", en(t("mermas").c.lote_id, lotes))
     borrar_caja(db, libros, _caja(c))
 
     _borrar_partes(db, libros, c)
 
     # Los documentos, en el orden de sus llaves.
     gc = t("gastos_compuestos")
-    db.execute(update(gc).where(gc.c.anterior_id.in_(c.compuestos)).values(anterior_id=None))
+    db.execute(update(gc).where(en(gc.c.anterior_id, c.compuestos)).values(anterior_id=None))
     for tabla, ids in (
         ("gastos_compuestos", c.compuestos),
         ("pedidos", c.pedidos),
@@ -528,7 +558,7 @@ def borrar_documentos(db: Session, conjunto: Conjunto, libros: Libros | None = N
         ("producciones", c.producciones),
         ("lotes", lotes),
     ):
-        _borrar(db, libros, tabla, t(tabla).c.id.in_(ids))
+        _borrar(db, libros, tabla, en(t(tabla).c.id, ids))
 
     if propio:
         recalcular(db, libros)
@@ -548,7 +578,7 @@ def borrar_lo_propio(db: Session, tipo: str, id_: uuid.UUID, libros: Libros) -> 
 
         _borrar(db, libros, "faltantes_inventario", del_item("faltantes_inventario"))
         lotes = select(lo.c.id).where(del_item("lotes"))
-        borrar_movimientos(db, libros, t("movimientos_inventario").c.lote_id.in_(lotes))
+        borrar_movimientos(db, libros, en(t("movimientos_inventario").c.lote_id, lotes))
         for tabla in ("mermas", "ajustes_inventario", "lotes"):
             _borrar(db, libros, tabla, del_item(tabla))
     if tipo == "insumos":
@@ -582,7 +612,7 @@ def recalcular_lotes(db: Session, libros: Libros) -> None:
         .where(mi.c.lote_id == lo.c.id)
         .scalar_subquery()
     )
-    db.execute(update(lo).where(lo.c.id.in_(libros.lotes)).values(cantidad_disponible=suma))
+    db.execute(update(lo).where(en(lo.c.id, libros.lotes)).values(cantidad_disponible=suma))
 
 
 def recalcular_arqueos(db: Session, libros: Libros) -> None:
