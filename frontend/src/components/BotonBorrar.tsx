@@ -7,9 +7,10 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useSesion } from '../auth/contexto'
 import { api, ErrorApi } from '../lib/api'
+import { pesos } from '../lib/formato'
 import { Dialogo } from './Dialogo'
 import { Aviso } from './formulario'
-import { Boton } from './ui'
+import { Boton, Campo } from './ui'
 import { useAvisos } from './usarAvisos'
 
 interface Impacto {
@@ -23,16 +24,48 @@ const lista = (usos: Impacto['usos']) => {
   return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : (partes[0] ?? '')
 }
 
+interface ImpactoTodo {
+  nombre: string
+  documentos: { tipo: string; etiqueta: string; cantidad: number; ejemplos: { numero: string | null; descripcion: string | null; fecha: string; total: number }[] }[]
+  cierres: { caja_sesion_id: string; fecha: string; abierta: boolean; cambio: number; metodos?: { metodo: string; cambio: number }[] }[]
+  existencias: boolean
+}
+
+/** Singular de cada tipo de documento, para «Venta 1042 · 3/12 · $45.000» y «1 encargo». */
+const SINGULAR: Record<string, string> = {
+  ventas: 'venta',
+  pedidos: 'pedido',
+  encargos: 'encargo',
+  compras: 'compra',
+  producciones: 'producción',
+  gastos: 'gasto',
+  compuestos: 'gasto compuesto',
+}
+
+/** `2026-12-03` -> `3/12` */
+const diaMes = (iso: string) => {
+  const [, mes, dia] = iso.split('-')
+  return `${Number(dia)}/${Number(mes)}`
+}
+
+const resumen = (docs: ImpactoTodo['documentos']) => {
+  const partes = docs.map((d) => `${d.cantidad} ${d.cantidad === 1 ? (SINGULAR[d.tipo] ?? d.etiqueta) : d.etiqueta}`)
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : (partes[0] ?? '')
+}
+
 export function BotonBorrar({
   tipo,
   id,
   nombre,
   alDesactivar,
   alBorrado,
+  conTodo = true,
 }: {
   tipo: string
   id: string
   nombre: string
+  /** `false` en usuarios, sedes y categorías: el servidor no deja borrarlos con todo su historial. */
+  conTodo?: boolean
   /** Si se da, el aviso ofrece desactivar (lo recomendado cuando el registro se usa). */
   alDesactivar?: () => void
   /** Opcional: la lista ya se actualiza sola y la selección pasa al primero visible. */
@@ -53,6 +86,7 @@ export function BotonBorrar({
           id={id}
           nombre={nombre}
           alDesactivar={alDesactivar}
+          conTodo={conTodo}
           alCerrar={() => setAbierto(false)}
           alBorrado={() => {
             setAbierto(false)
@@ -69,6 +103,7 @@ function DialogoBorrar({
   id,
   nombre,
   alDesactivar,
+  conTodo,
   alCerrar,
   alBorrado,
 }: {
@@ -76,6 +111,7 @@ function DialogoBorrar({
   id: string
   nombre: string
   alDesactivar?: () => void
+  conTodo: boolean
   alCerrar: () => void
   alBorrado: () => void
 }) {
@@ -83,18 +119,35 @@ function DialogoBorrar({
   const { avisar } = useAvisos()
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string>()
+  const [paso, setPaso] = useState<'aviso' | 'todo'>('aviso')
+  const [escrito, setEscrito] = useState('')
   const impacto = useQuery({
     queryKey: ['borrado', tipo, id],
     queryFn: () => api<Impacto>(`/borrado/${tipo}/${id}/impacto`),
     retry: false,
   })
 
-  async function borrar(modo: 'definitivo' | 'mantener') {
+  const todo = useQuery({
+    queryKey: ['borrado', tipo, id, 'todo'],
+    queryFn: () => api<ImpactoTodo>(`/borrado/${tipo}/${id}/impacto-todo`),
+    enabled: paso === 'todo',
+    retry: false,
+    gcTime: 0,
+  })
+
+  async function borrar(modo: 'definitivo' | 'mantener' | 'todo') {
     setOcupado(true)
     setError(undefined)
     try {
-      await api(`/borrado/${tipo}/${id}?modo=${modo}`, { method: 'DELETE' })
-      avisar(modo === 'definitivo' ? `«${nombre}» se borró.` : `«${nombre}» se borró; el historial lo conserva.`)
+      const sufijo = modo === 'todo' ? `&confirmacion=${encodeURIComponent(escrito)}` : ''
+      await api(`/borrado/${tipo}/${id}?modo=${modo}${sufijo}`, { method: 'DELETE' })
+      avisar(
+        modo === 'definitivo'
+          ? `«${nombre}» se borró.`
+          : modo === 'todo'
+            ? `«${nombre}» se borró con todo su historial.`
+            : `«${nombre}» se borró; el historial lo conserva.`,
+      )
     } catch (e) {
       // Apareció un uso que el aviso no mostraba: se vuelve a revisar y se ofrece mantener el historial.
       if (e instanceof ErrorApi && e.codigo === 'EN_USO') {
@@ -115,8 +168,85 @@ function DialogoBorrar({
   }
 
   const datos = impacto.data
+  const t = todo.data
+  // Mientras se borra no se puede salir: el borrado ya va en camino y hay que ver cómo termina.
+  const cerrar = () => {
+    if (!ocupado) alCerrar()
+  }
+  if (paso === 'todo') {
+    return (
+      <Dialogo abierto alCerrar={cerrar} rotulo="Borrar" titulo={nombre}>
+        {todo.isPending && <p className="text-cafe-medio">Revisando qué se borraría…</p>}
+        {todo.isError &&
+          (todo.error instanceof ErrorApi && todo.error.estado === 404 ? (
+            <p className="text-cafe-medio">Este registro ya no existe.</p>
+          ) : (
+            <Aviso>No pudimos revisar qué se borraría. Intenta de nuevo.</Aviso>
+          ))}
+        {error && <Aviso>{error}</Aviso>}
+        {t && (
+          <div className="grid gap-4">
+            {t.documentos.length > 0 ? (
+              <>
+                <p className="font-semibold">Se borran completos: {resumen(t.documentos)}.</p>
+                {t.documentos.map((d) => (
+                  <ul key={d.tipo} className="grid gap-1 text-sm text-cafe-medio">
+                    {d.ejemplos.map((e, i) => (
+                      <li key={`${e.numero ?? e.descripcion ?? ''}-${i}`}>
+                        {(SINGULAR[d.tipo] ?? d.etiqueta).replace(/^./, (c) => c.toUpperCase())} {e.numero ?? e.descripcion ?? ''} · {diaMes(e.fecha)} · {pesos(e.total)}
+                      </li>
+                    ))}
+                    {d.cantidad > d.ejemplos.length && <li>y {d.cantidad - d.ejemplos.length} más</li>}
+                  </ul>
+                ))}
+              </>
+            ) : (
+              <p className="font-semibold">No se borra ningún documento completo: solo lo que pertenece a «{t.nombre}».</p>
+            )}
+            {t.cierres.length > 0 && (
+              <ul className="grid gap-1 text-sm">
+                {t.cierres.map((c) => (
+                  <li key={c.caja_sesion_id}>
+                    {c.abierta ? 'La caja de hoy cambia en' : `El cierre del ${diaMes(c.fecha)} cambia en`} {pesos(c.cambio)}
+                    {c.metodos && c.metodos.length > 0 && ` (${c.metodos.map((m) => `${m.metodo} ${pesos(m.cambio)}`).join(', ')})`}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {t.existencias && <p className="text-sm">Las existencias se recalculan como si esos documentos no hubieran existido.</p>}
+            <Campo
+              etiqueta={`Escribe «${t.nombre}» para confirmar`}
+              value={escrito}
+              autoComplete="off"
+              autoFocus
+              onChange={(e) => {
+                setEscrito(e.target.value)
+                setError(undefined)
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Boton variante="peligro" disabled={ocupado || todo.isFetching || escrito !== t.nombre} onClick={() => void borrar('todo')}>
+                Borrar todo
+              </Boton>
+              <Boton
+                variante="secundario"
+                disabled={ocupado}
+                onClick={() => {
+                  setPaso('aviso')
+                  setEscrito('')
+                  setError(undefined)
+                }}
+              >
+                Volver
+              </Boton>
+            </div>
+          </div>
+        )}
+      </Dialogo>
+    )
+  }
   return (
-    <Dialogo abierto alCerrar={alCerrar} rotulo="Borrar" titulo={nombre}>
+    <Dialogo abierto alCerrar={cerrar} rotulo="Borrar" titulo={nombre}>
       {impacto.isPending && <p className="text-cafe-medio">Revisando dónde se usa…</p>}
       {impacto.isError &&
         (impacto.error instanceof ErrorApi && impacto.error.estado === 404 ? (
@@ -132,7 +262,7 @@ function DialogoBorrar({
             <Boton variante="peligro" disabled={ocupado} onClick={() => void borrar('definitivo')}>
               Borrar «{datos.nombre}»
             </Boton>
-            <Boton variante="secundario" onClick={alCerrar}>
+            <Boton variante="secundario" onClick={cerrar}>
               Cancelar
             </Boton>
           </div>
@@ -158,7 +288,12 @@ function DialogoBorrar({
             <Boton variante="secundario" disabled={ocupado} onClick={() => void borrar('mantener')}>
               Borrar y mantener el historial
             </Boton>
-            <Boton variante="secundario" onClick={alCerrar}>
+            {conTodo && (
+              <Boton variante="peligro" disabled={ocupado} onClick={() => setPaso('todo')}>
+                Borrar con todo su historial
+              </Boton>
+            )}
+            <Boton variante="secundario" onClick={cerrar}>
               Cancelar
             </Boton>
           </div>

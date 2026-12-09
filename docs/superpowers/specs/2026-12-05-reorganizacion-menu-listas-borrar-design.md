@@ -232,6 +232,18 @@ afectados) y uno de **borrado** (`DELETE …/{id}?modo=mantener|todo`). Ambos co
 `borrado_en`) y todas las consultas de listas y selectores lo excluyen; los documentos
 históricos siguen uniéndolo por id para mostrar el nombre.
 
+### Hecho en la Entrega 3b (08/12/2026): borrar con todo su historial
+
+Hecha (servidor, pantalla y prueba de extremo a extremo). Decisiones que el diseño dejaba abiertas:
+
+- Categorías de la carta, usuarios y sedes **no tienen** "todo": solo desactivar o mantener el historial.
+- Un domiciliario se lleva solo sus domicilios y no toca el dinero de las ventas.
+- Proveedor y cliente sueltan sus gastos y ventas (quedan sin proveedor o sin cliente); sus compras y encargos sí se van.
+- Un método de pago se lleva lo que se pagó con él.
+- En un cierre ya cerrado baja lo esperado y se recalcula la diferencia; lo contado no cambia.
+- Un faltante regularizado por algo que se borró vuelve a abrirse.
+- Pendiente: el botón «Ver dónde se usa» (punto 3 del aviso).
+
 ---
 
 ## Enfoques considerados

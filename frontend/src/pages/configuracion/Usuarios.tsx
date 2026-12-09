@@ -191,7 +191,7 @@ function FormUsuario({
       rotulo={nuevo ? 'Nuevo usuario' : 'Usuario'}
       titulo={nuevo ? 'Agregar a alguien del equipo' : usuario.nombre}
       subtitulo={nuevo ? 'Entrará con su correo y la contraseña que definas aquí.' : usuario.email}
-      pie={usuario && <BotonBorrar tipo="usuarios" id={usuario.id} nombre={usuario.nombre} />}
+      pie={usuario && <BotonBorrar tipo="usuarios" id={usuario.id} nombre={usuario.nombre} conTodo={false} />}
     >
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} error={errores.nombre} autoComplete="off" />
