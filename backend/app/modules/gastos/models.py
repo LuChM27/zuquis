@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 from app.shared.dinero import MontoPesos
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ CATEGORIAS_INICIALES = (
 CATEGORIA_DECORACION = ("Materiales de decoración", "5195")
 
 
-class CategoriaGasto(Base, Operativo):
+class CategoriaGasto(Base, Operativo, ConBorrado):
     __tablename__ = "categorias_gasto"
     __table_args__ = (UniqueConstraint("sede_id", "nombre"),)
 

@@ -3,10 +3,10 @@ from typing import Any
 from sqlalchemy import Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.modelo import Base, ConId, ConSede, ConTiempos, Operativo
+from app.core.modelo import Base, ConBorrado, ConId, ConSede, ConTiempos, Operativo
 
 
-class Sede(Base, ConId, ConTiempos):
+class Sede(Base, ConId, ConTiempos, ConBorrado):
     __tablename__ = "sedes"
 
     nombre: Mapped[str] = mapped_column(String(120))
@@ -25,7 +25,7 @@ class Configuracion(Base, ConId, ConSede, ConTiempos):
     valor: Mapped[dict[str, Any]]
 
 
-class MetodoPago(Base, Operativo):
+class MetodoPago(Base, Operativo, ConBorrado):
     __tablename__ = "metodos_pago"
     __table_args__ = (
         # Un solo método de efectivo activo por sede: el arqueo le suma la base inicial.

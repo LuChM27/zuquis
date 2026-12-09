@@ -137,6 +137,7 @@ def _guardar_metodo(db: Session) -> None:
 
 def listar_metodos(db: Session, sede_id: uuid.UUID, solo_activos: bool) -> list[MetodoPago]:
     consulta = select(MetodoPago).where(MetodoPago.sede_id == sede_id)
+    consulta = consulta.where(MetodoPago.borrado_en.is_(None))
     if solo_activos:
         consulta = consulta.where(MetodoPago.activo)
     return list(db.scalars(consulta.order_by(MetodoPago.orden, MetodoPago.nombre)))
@@ -156,7 +157,7 @@ def editar_metodo(
     db: Session, ctx: Contexto, metodo_id: uuid.UUID, datos: MetodoPagoEditar
 ) -> MetodoPago:
     metodo = db.get(MetodoPago, metodo_id)
-    if metodo is None or metodo.sede_id != ctx.sede_id:
+    if metodo is None or metodo.sede_id != ctx.sede_id or metodo.borrado_en is not None:
         raise NoEncontrado("el método de pago", metodo_id)
     antes = instantanea(metodo, _CAMPOS_METODO)
     for campo, nuevo in datos.model_dump(exclude_unset=True).items():
@@ -202,7 +203,7 @@ def crear_sede(db: Session, ctx: Contexto, datos: SedeCrear) -> Sede:
 
 def editar_sede(db: Session, ctx: Contexto, sede_id: uuid.UUID, datos: SedeEditar) -> Sede:
     sede = db.get(Sede, sede_id)
-    if sede is None:
+    if sede is None or sede.borrado_en is not None:
         raise NoEncontrado("la sede", sede_id)
     if datos.activa is False and sede.id == ctx.sede_id:
         raise Conflicto(

@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import CheckConstraint, Column, ForeignKey, String, Table, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 from app.shared.dinero import MontoPesos, NumericCantidad, NumericCosto
 
 ESTADOS_PAGO = ("contado", "por_pagar", "pagada")
@@ -20,7 +20,7 @@ proveedor_insumos = Table(
 )
 
 
-class Proveedor(Base, Operativo):
+class Proveedor(Base, Operativo, ConBorrado):
     __tablename__ = "proveedores"
 
     nombre: Mapped[str] = mapped_column(String(120))

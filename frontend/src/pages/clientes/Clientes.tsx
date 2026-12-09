@@ -5,6 +5,7 @@ import { useSesion } from '../../auth/contexto'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Chip, Tarjeta } from '../../components/ui'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { ordenApi, usePausado, usePaginaValida, useVistaLista } from '../../lib/vistaLista'
 import { fechaCorta, pesos } from '../../lib/formato'
@@ -123,7 +124,7 @@ function DetalleCliente({ id }: { id: string }) {
   const subtitulo = [telefonoLegible(c.telefono), c.direccion].filter(Boolean).join(' · ')
 
   return (
-    <PanelDetalle rotulo="Cliente" titulo={c.nombre} subtitulo={subtitulo || 'Sin teléfono ni dirección'}>
+    <PanelDetalle rotulo="Cliente" titulo={c.nombre} subtitulo={subtitulo || 'Sin teléfono ni dirección'} pie={c && <BotonBorrar tipo="clientes" id={c.id} nombre={c.nombre} />}>
       {editando ? (
         <FormCliente
           cliente={c}

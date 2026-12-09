@@ -4,10 +4,10 @@ from datetime import datetime
 from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.modelo import Base, ConId, ConTiempos
+from app.core.modelo import Base, ConBorrado, ConId, ConTiempos
 
 
-class Usuario(Base, ConId, ConTiempos):
+class Usuario(Base, ConId, ConTiempos, ConBorrado):
     __tablename__ = "usuarios"
 
     nombre: Mapped[str] = mapped_column(String(120))

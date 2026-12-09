@@ -128,3 +128,9 @@ describe('Listas de configuración', () => {
     expect(filas()).toEqual(['Publicidad'])
   })
 })
+
+it('el detalle de un usuario ofrece borrarlo a quien puede', async () => {
+  montar(<Usuarios />)
+  await screen.findAllByText('Ana Pérez')
+  expect(await screen.findByRole('button', { name: 'Borrar' })).toBeInTheDocument()
+})

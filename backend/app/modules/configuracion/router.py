@@ -77,7 +77,7 @@ def listar_sedes(
     _: Contexto = Depends(requiere_alguno("config.editar", "usuarios.gestionar")),
     db: Session = Depends(obtener_db),
 ):
-    return list(db.scalars(select(Sede).order_by(Sede.nombre)))
+    return list(db.scalars(select(Sede).where(Sede.borrado_en.is_(None)).order_by(Sede.nombre)))
 
 
 @router.post("/sedes", response_model=SedeSalida, status_code=201)

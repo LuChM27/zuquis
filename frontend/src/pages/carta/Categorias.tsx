@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Aviso, Interruptor, ListaDetalle, PanelDetalle, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import type { Categoria } from '../../lib/tipos'
@@ -113,7 +114,7 @@ export function Categorias() {
       }
       detalle={
         modo ? (
-          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nueva' : 'Categoría'} titulo={modo === 'nuevo' ? 'Nueva categoría' : modo.nombre}>
+          <PanelDetalle rotulo={modo === 'nuevo' ? 'Nueva' : 'Categoría'} titulo={modo === 'nuevo' ? 'Nueva categoría' : modo.nombre} pie={modo !== 'nuevo' && <BotonBorrar tipo="categorias" id={modo.id} nombre={modo.nombre} />}>
             <FormCategoria
               key={version}
               categoria={modo === 'nuevo' ? null : modo}

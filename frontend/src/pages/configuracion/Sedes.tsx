@@ -4,6 +4,7 @@ import { useYo } from '../../auth/contexto'
 import { Aviso, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import type { Sede } from '../../lib/tipos'
 import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
@@ -106,7 +107,7 @@ function FormSede({ sede, alGuardar }: { sede: Sede | null; alGuardar: (s: Sede)
   const esActual = sede?.id === yo.sede.id
 
   return (
-    <PanelDetalle rotulo={nuevo ? 'Nueva sede' : 'Sede'} titulo={nuevo ? 'Agregar una sede' : sede.nombre} subtitulo={nuevo ? 'Cada sede lleva su propia caja, inventario y consecutivos.' : undefined}>
+    <PanelDetalle rotulo={nuevo ? 'Nueva sede' : 'Sede'} titulo={nuevo ? 'Agregar una sede' : sede.nombre} subtitulo={nuevo ? 'Cada sede lleva su propia caja, inventario y consecutivos.' : undefined} pie={sede && <BotonBorrar tipo="sedes" id={sede.id} nombre={sede.nombre} />}>
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} error={errorNombre} />
         <Campo etiqueta="Dirección" value={direccion} onChange={(e) => setDireccion(e.target.value)} />

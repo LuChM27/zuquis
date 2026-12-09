@@ -5,10 +5,10 @@ from datetime import datetime
 from sqlalchemy import Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 
 
-class Cliente(Base, Operativo):
+class Cliente(Base, Operativo, ConBorrado):
     __tablename__ = "clientes"
     # El teléfono no es único: dos personas pueden compartirlo. Al repetirlo se advierte.
     __table_args__ = (Index("ix_clientes_sede_telefono", "sede_id", "telefono"),)

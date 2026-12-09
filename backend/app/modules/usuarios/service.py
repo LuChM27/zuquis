@@ -219,7 +219,12 @@ def usuario_salida(db: Session, usuario: Usuario) -> UsuarioSalida:
 
 
 def listar_usuarios(db: Session) -> list[UsuarioSalida]:
-    return [usuario_salida(db, u) for u in db.scalars(select(Usuario).order_by(Usuario.nombre))]
+    return [
+        usuario_salida(db, u)
+        for u in db.scalars(
+            select(Usuario).where(Usuario.borrado_en.is_(None)).order_by(Usuario.nombre)
+        )
+    ]
 
 
 def _email_libre(db: Session, email: str, excepto: uuid.UUID | None = None) -> str:
@@ -274,7 +279,7 @@ def editar_usuario(
     db: Session, ctx: Contexto, usuario_id: uuid.UUID, datos: UsuarioEditar
 ) -> UsuarioSalida:
     usuario = db.get(Usuario, usuario_id)
-    if usuario is None:
+    if usuario is None or usuario.borrado_en is not None:
         raise NoEncontrado("el usuario", usuario_id)
     antes = _foto_usuario(db, usuario)
 

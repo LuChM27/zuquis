@@ -44,7 +44,7 @@ def normalizar_telefono(telefono: str | None) -> str | None:
 
 def obtener(db: Session, ctx: Contexto, cliente_id: uuid.UUID) -> Cliente:
     c = db.get(Cliente, cliente_id)
-    if c is None or c.sede_id != ctx.sede_id:
+    if c is None or c.sede_id != ctx.sede_id or c.borrado_en is not None:
         raise NoEncontrado("el cliente", cliente_id)
     return c
 
@@ -121,7 +121,7 @@ def listar(
     estado: str = "activos",
     orden: str | None = None,
 ) -> tuple[list[Cliente], int]:
-    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id)
+    consulta = select(Cliente).where(Cliente.sede_id == ctx.sede_id, Cliente.borrado_en.is_(None))
     consulta = ordenar(
         consulta,
         orden,

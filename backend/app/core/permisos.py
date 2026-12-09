@@ -62,6 +62,10 @@ CATALOGO: tuple[DefPermiso, ...] = (
     DefPermiso("reportes.exportar", "Exportar reportes a Excel y PDF"),
     # Administración
     DefPermiso("config.editar", "Editar configuración del negocio, sedes y métodos de pago"),
+    DefPermiso(
+        "registros.borrar",
+        "Borrar registros que nunca se usaron u ocultarlos manteniendo el historial",
+    ),
     DefPermiso("usuarios.gestionar", "Administrar usuarios y roles"),
     DefPermiso("auditoria.ver", "Consultar la auditoría"),
 )

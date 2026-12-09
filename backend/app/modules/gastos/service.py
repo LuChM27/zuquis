@@ -37,6 +37,7 @@ def sembrar_categorias(db: Session, sede_id: uuid.UUID) -> None:
 
 def listar_categorias(db: Session, ctx: Contexto, incluir_inactivas: bool) -> list[CategoriaGasto]:
     consulta = select(CategoriaGasto).where(CategoriaGasto.sede_id == ctx.sede_id)
+    consulta = consulta.where(CategoriaGasto.borrado_en.is_(None))
     if not incluir_inactivas:
         consulta = consulta.where(CategoriaGasto.activa)
     return list(db.scalars(consulta.order_by(CategoriaGasto.nombre)))
@@ -44,7 +45,7 @@ def listar_categorias(db: Session, ctx: Contexto, incluir_inactivas: bool) -> li
 
 def _categoria(db: Session, ctx: Contexto, categoria_id: uuid.UUID) -> CategoriaGasto:
     c = db.get(CategoriaGasto, categoria_id)
-    if c is None or c.sede_id != ctx.sede_id:
+    if c is None or c.sede_id != ctx.sede_id or c.borrado_en is not None:
         raise NoEncontrado("la categoría de gasto", categoria_id)
     return c
 

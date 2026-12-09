@@ -4,6 +4,7 @@ import { useYo } from '../../auth/contexto'
 import { Aviso, Casilla, Celda, FilaTabla, Interruptor, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip } from '../../components/ui'
 import { BarraLista, PieLista } from '../../components/BarraLista'
+import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { fechaCorta, hora } from '../../lib/formato'
 import type { Asignacion, Rol, Sede, Usuario } from '../../lib/tipos'
@@ -190,6 +191,7 @@ function FormUsuario({
       rotulo={nuevo ? 'Nuevo usuario' : 'Usuario'}
       titulo={nuevo ? 'Agregar a alguien del equipo' : usuario.nombre}
       subtitulo={nuevo ? 'Entrará con su correo y la contraseña que definas aquí.' : usuario.email}
+      pie={usuario && <BotonBorrar tipo="usuarios" id={usuario.id} nombre={usuario.nombre} />}
     >
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} error={errores.nombre} autoComplete="off" />

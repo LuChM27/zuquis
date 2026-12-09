@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.modelo import Base, Operativo
+from app.core.modelo import Base, ConBorrado, Operativo
 from app.shared.dinero import MontoPesos, NumericCantidad
 
 TIPOS_PRODUCTO = ("preparado", "lote")
@@ -46,7 +46,7 @@ producto_modificadores = Table(
 )
 
 
-class Categoria(Base, Operativo):
+class Categoria(Base, Operativo, ConBorrado):
     __tablename__ = "categorias"
     __table_args__ = (UniqueConstraint("sede_id", "nombre"),)
 
@@ -56,7 +56,7 @@ class Categoria(Base, Operativo):
     activa: Mapped[bool] = mapped_column(default=True)
 
 
-class Producto(Base, Operativo):
+class Producto(Base, Operativo, ConBorrado):
     __tablename__ = "productos"
     __table_args__ = (
         UniqueConstraint("sede_id", "nombre"),
@@ -79,7 +79,7 @@ class Producto(Base, Operativo):
     )
 
 
-class Modificador(Base, Operativo):
+class Modificador(Base, Operativo, ConBorrado):
     """Adiciones con precio (queso mozzarella, bola de helado). Pueden tener receta propia."""
 
     __tablename__ = "modificadores"
