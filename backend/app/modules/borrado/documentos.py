@@ -238,15 +238,10 @@ def _caja(c: Conjunto) -> ColumnElement:
 
 
 def caja_propia(tipo: str, id_: uuid.UUID) -> ColumnElement:
-    """Movimientos de caja que se van por ser del registro (no de un documento)."""
+    """Movimientos de caja que se van por ser del registro (no de un documento). Un
+    domiciliario no se lleva dinero: el cobro del domicilio, sus reversos y lo que se le pagó
+    se quedan en la caja."""
     cm = _t("caja_movimientos")
-    if tipo == "domiciliarios":
-        do = _t("domicilios")
-        ventas = select(do.c.venta_id).where(do.c.domiciliario_id == id_)
-        return or_(
-            and_(cm.c.tipo == "domicilio", _ref(cm, "venta", ventas)),
-            and_(cm.c.tipo == "pago_domiciliario", _ref(cm, "domiciliario", [id_])),
-        )
     if tipo == "metodos-pago":
         return cm.c.metodo_pago_id == id_
     return false()
@@ -560,14 +555,9 @@ def borrar_lo_propio(db: Session, tipo: str, id_: uuid.UUID, libros: Libros) -> 
         _borrar(db, libros, "receta_items", t("receta_items").c.insumo_id == id_)
         _borrar(db, libros, "proveedor_insumos", t("proveedor_insumos").c.insumo_id == id_)
     elif tipo == "domiciliarios":
-        do, ve = t("domicilios"), t("ventas")
-        ventas = _ids(db, select(do.c.venta_id).where(do.c.domiciliario_id == id_))
-        borrar_caja(db, libros, caja_propia(tipo, id_))
-        _borrar(db, libros, "domicilios", do.c.domiciliario_id == id_)
-        # Las ventas quedan como ventas del local, sin el cobro del domicilio.
-        db.execute(
-            update(ve).where(ve.c.id.in_(ventas)).values(tipo_servicio="local", valor_domicilio=0)
-        )
+        # Solo sus domicilios (nada apunta a ellos). Las ventas quedan como estaban, con su
+        # valor de domicilio, y el dinero no se toca: ni cierres ni arqueos cambian.
+        _borrar(db, libros, "domicilios", t("domicilios").c.domiciliario_id == id_)
     elif tipo == "metodos-pago":
         borrar_caja(db, libros, caja_propia(tipo, id_))
         _borrar(db, libros, "caja_arqueos", t("caja_arqueos").c.metodo_pago_id == id_)

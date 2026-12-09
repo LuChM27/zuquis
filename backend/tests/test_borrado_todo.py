@@ -366,9 +366,7 @@ def test_cliente_suelta_sus_ventas_y_se_lleva_sus_encargos(
     sano(db)
 
 
-def test_domiciliario_se_lleva_solo_sus_domicilios(
-    cliente, admin, carta, metodos, domiciliario, caja_abierta, db
-):
+def vender_a_domicilio(cliente, admin, carta, metodos, domiciliario):
     r = vender(
         cliente,
         admin,
@@ -385,23 +383,65 @@ def test_domiciliario_se_lleva_solo_sus_domicilios(
         },
     )
     assert r.status_code == 201, r.text
-    venta = r.json()
+    return r.json()
+
+
+CAJA = "SELECT id, tipo, monto FROM caja_movimientos ORDER BY id"
+ARQUEOS = "SELECT id, esperado, contado, diferencia FROM caja_arqueos ORDER BY id"
+VENTA = "SELECT tipo_servicio, valor_domicilio, total FROM ventas WHERE id = :v"
+
+
+def test_domiciliario_se_lleva_solo_sus_domicilios(
+    cliente, admin, carta, metodos, domiciliario, caja_abierta, db
+):
+    """Borrar un domiciliario no toca el dinero: solo se van sus domicilios."""
+    venta = vender_a_domicilio(cliente, admin, carta, metodos, domiciliario)
     r = cliente.post(
         f"{API}/caja/liquidar-domicilios",
         headers=admin,
         json={"domiciliario_id": domiciliario["id"]},
     )
     assert r.status_code == 200, r.text
+    cerrar_cuadrada(cliente, admin)
+    caja = db.execute(text(CAJA)).all()
+    arqueos = db.execute(text(ARQUEOS)).all()
+    fila_venta = db.execute(text(VENTA), {"v": venta["id"]}).one()
+    assert {m.tipo for m in caja} >= {"venta", "domicilio", "pago_domiciliario"}
+
+    datos = impacto_todo(cliente, admin, "domiciliarios", domiciliario["id"]).json()
+    assert (datos["documentos"], datos["cierres"], datos["existencias"]) == ([], [], False)
 
     r = borrar_todo(cliente, admin, "domiciliarios", domiciliario["id"], "Carlos")
     assert r.status_code == 204, r.text
-    assert cuantos(db, "ventas WHERE id = :v", v=venta["id"]) == 1
     assert cuantos(db, "domicilios") == 0
-    assert cuantos(db, "caja_movimientos WHERE tipo IN ('domicilio', 'pago_domiciliario')") == 0
-    assert (
-        cuantos(db, "caja_movimientos WHERE referencia_id = :v AND tipo = 'venta'", v=venta["id"])
-        == 1
+    assert cuantos(db, "domiciliarios WHERE id = :d", d=domiciliario["id"]) == 0
+    assert db.execute(text(VENTA), {"v": venta["id"]}).one() == fila_venta
+    assert fila_venta == ("domicilio", 4000, 4500)
+    assert db.execute(text(CAJA)).all() == caja
+    assert db.execute(text(ARQUEOS)).all() == arqueos
+    sano(db)
+
+
+def test_domiciliario_con_venta_anulada_no_descuadra_la_caja(
+    cliente, admin, carta, metodos, domiciliario, caja_abierta, db
+):
+    venta = vender_a_domicilio(cliente, admin, carta, metodos, domiciliario)
+    r = cliente.post(
+        f"{API}/ventas/{venta['id']}/anular", headers=admin, json={"motivo": "Pedido repetido"}
     )
+    assert r.status_code == 200, r.text
+    cerrar_cuadrada(cliente, admin)
+    neto = "SELECT coalesce(sum(monto), 0) FROM caja_movimientos WHERE referencia_id = :v"
+    assert db.execute(text(neto), {"v": venta["id"]}).scalar_one() == 0
+    caja = db.execute(text(CAJA)).all()
+    arqueos = db.execute(text(ARQUEOS)).all()
+
+    r = borrar_todo(cliente, admin, "domiciliarios", domiciliario["id"], "Carlos")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "domicilios") == 0
+    assert db.execute(text(neto), {"v": venta["id"]}).scalar_one() == 0
+    assert db.execute(text(CAJA)).all() == caja
+    assert db.execute(text(ARQUEOS)).all() == arqueos
     sano(db)
 
 
