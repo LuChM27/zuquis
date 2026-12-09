@@ -169,9 +169,13 @@ function DialogoBorrar({
 
   const datos = impacto.data
   const t = todo.data
+  // Mientras se borra no se puede salir: el borrado ya va en camino y hay que ver cómo termina.
+  const cerrar = () => {
+    if (!ocupado) alCerrar()
+  }
   if (paso === 'todo') {
     return (
-      <Dialogo abierto alCerrar={alCerrar} rotulo="Borrar" titulo={nombre}>
+      <Dialogo abierto alCerrar={cerrar} rotulo="Borrar" titulo={nombre}>
         {todo.isPending && <p className="text-cafe-medio">Revisando qué se borraría…</p>}
         {todo.isError &&
           (todo.error instanceof ErrorApi && todo.error.estado === 404 ? (
@@ -209,13 +213,23 @@ function DialogoBorrar({
               </ul>
             )}
             {t.existencias && <p className="text-sm">Las existencias se recalculan como si esos documentos no hubieran existido.</p>}
-            <Campo etiqueta={`Escribe «${t.nombre}» para confirmar`} value={escrito} autoComplete="off" onChange={(e) => setEscrito(e.target.value)} />
+            <Campo
+              etiqueta={`Escribe «${t.nombre}» para confirmar`}
+              value={escrito}
+              autoComplete="off"
+              autoFocus
+              onChange={(e) => {
+                setEscrito(e.target.value)
+                setError(undefined)
+              }}
+            />
             <div className="flex flex-wrap gap-2">
-              <Boton variante="peligro" disabled={ocupado || escrito !== t.nombre} onClick={() => void borrar('todo')}>
+              <Boton variante="peligro" disabled={ocupado || todo.isFetching || escrito !== t.nombre} onClick={() => void borrar('todo')}>
                 Borrar todo
               </Boton>
               <Boton
                 variante="secundario"
+                disabled={ocupado}
                 onClick={() => {
                   setPaso('aviso')
                   setEscrito('')
@@ -231,7 +245,7 @@ function DialogoBorrar({
     )
   }
   return (
-    <Dialogo abierto alCerrar={alCerrar} rotulo="Borrar" titulo={nombre}>
+    <Dialogo abierto alCerrar={cerrar} rotulo="Borrar" titulo={nombre}>
       {impacto.isPending && <p className="text-cafe-medio">Revisando dónde se usa…</p>}
       {impacto.isError &&
         (impacto.error instanceof ErrorApi && impacto.error.estado === 404 ? (
@@ -247,7 +261,7 @@ function DialogoBorrar({
             <Boton variante="peligro" disabled={ocupado} onClick={() => void borrar('definitivo')}>
               Borrar «{datos.nombre}»
             </Boton>
-            <Boton variante="secundario" onClick={alCerrar}>
+            <Boton variante="secundario" onClick={cerrar}>
               Cancelar
             </Boton>
           </div>
@@ -278,7 +292,7 @@ function DialogoBorrar({
                 Borrar con todo su historial
               </Boton>
             )}
-            <Boton variante="secundario" onClick={alCerrar}>
+            <Boton variante="secundario" onClick={cerrar}>
               Cancelar
             </Boton>
           </div>

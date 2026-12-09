@@ -125,16 +125,28 @@ describe('Borrar con todo su historial', () => {
     existencias: true,
   }
   let respuestaBorrar: Response
+  /** Mientras exista, el DELETE y la consulta de impacto-todo esperan a que se resuelva. */
+  let esperarBorrar: Promise<void> | null
+  let esperarTodo: Promise<void> | null
+  let datosTodo: unknown
 
   function montarTodo(conTodo?: boolean, datos: unknown = TODO) {
     llamadas = []
     respuestaBorrar = new Response(null, { status: 204 })
+    esperarBorrar = null
+    esperarTodo = null
+    datosTodo = datos
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         llamadas.push({ url, metodo: init?.method ?? 'GET' })
-        if (url.endsWith('/impacto-todo')) return new Response(JSON.stringify(datos), { status: 200 })
+        if (url.endsWith('/impacto-todo')) {
+          const respuesta = JSON.stringify(datosTodo)
+          if (esperarTodo) await esperarTodo
+          return new Response(respuesta, { status: 200 })
+        }
         if (url.endsWith('/impacto')) return new Response(JSON.stringify(USO), { status: 200 })
+        if (esperarBorrar) await esperarBorrar
         return respuestaBorrar
       }),
     )
@@ -235,5 +247,84 @@ describe('Borrar con todo su historial', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
     expect(await screen.findByRole('button', { name: 'Borrar y mantener el historial' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Borrar con todo su historial' })).not.toBeInTheDocument()
+  })
+
+  it('la confirmación con caracteres especiales va codificada en la URL', async () => {
+    montarTodo(undefined, { ...TODO, nombre: 'Pan & Café #2' })
+    await abrirPaso()
+    await userEvent.type(await screen.findByLabelText('Escribe «Pan & Café #2» para confirmar'), 'Pan & Café #2')
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    await waitFor(() => expect(llamadas.some((l) => l.metodo === 'DELETE')).toBe(true))
+    const borrado = llamadas.find((l) => l.metodo === 'DELETE')
+    expect(borrado?.url.endsWith('/borrado/productos/p1?modo=todo&confirmacion=Pan%20%26%20Caf%C3%A9%20%232')).toBe(true)
+  })
+
+  it('un 404 al borrar se trata como ya borrado: cierra sin error', async () => {
+    const alBorrado = montarTodo()
+    await abrirPaso()
+    respuestaBorrar = new Response(JSON.stringify({ codigo: 'NO_EXISTE', mensaje: 'Ya no existe' }), { status: 404 })
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Croissant')
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    await waitFor(() => expect(alBorrado).toHaveBeenCalled())
+    expect(screen.queryByText('Ya no existe')).not.toBeInTheDocument()
+  })
+
+  it('sin documentos completos lo dice y solo habla de lo propio', async () => {
+    montarTodo(undefined, { ...TODO, documentos: [], cierres: [], existencias: false })
+    await abrirPaso()
+    expect(await screen.findByText('No se borra ningún documento completo: solo lo que pertenece a «Croissant».')).toBeInTheDocument()
+    expect(screen.queryByText(/Se borran completos/)).not.toBeInTheDocument()
+  })
+
+  it('mientras se borra, Volver y el cierre quedan deshabilitados', async () => {
+    let soltar: () => void = () => {}
+    const alBorrado = montarTodo()
+    await abrirPaso()
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Croissant')
+    esperarBorrar = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver' })).toBeDisabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.getByRole('button', { name: 'Borrar todo' })).toBeInTheDocument()
+    soltar()
+    await waitFor(() => expect(alBorrado).toHaveBeenCalled())
+  })
+
+  it('con la consulta recargando no se habilita Borrar todo, ni con un nombre viejo', async () => {
+    let soltar: () => void = () => {}
+    montarTodo()
+    await abrirPaso()
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Croissant')
+    expect(screen.getByRole('button', { name: 'Borrar todo' })).toBeEnabled()
+    esperarTodo = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    datosTodo = { ...TODO, nombre: 'Otro nombre' }
+    window.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Borrar todo' })).toBeDisabled())
+    soltar()
+    expect(await screen.findByLabelText('Escribe «Otro nombre» para confirmar')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Borrar todo' })).toBeDisabled()
+  })
+
+  it('el error se limpia al editar el campo', async () => {
+    montarTodo()
+    await abrirPaso()
+    respuestaBorrar = new Response(JSON.stringify({ codigo: 'CONFIRMACION', mensaje: 'Escribe el nombre exacto para confirmar.' }), { status: 409 })
+    const campo = await screen.findByLabelText('Escribe «Croissant» para confirmar')
+    await userEvent.type(campo, 'Croissant')
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo' }))
+    expect(await screen.findByText('Escribe el nombre exacto para confirmar.')).toBeInTheDocument()
+    await userEvent.type(campo, 'x')
+    expect(screen.queryByText('Escribe el nombre exacto para confirmar.')).not.toBeInTheDocument()
+  })
+
+  it('al entrar al paso el foco va al campo de confirmación', async () => {
+    montarTodo()
+    await abrirPaso()
+    const campo = await screen.findByLabelText('Escribe «Croissant» para confirmar')
+    await waitFor(() => expect(campo).toHaveFocus())
   })
 })

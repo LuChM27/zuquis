@@ -28,6 +28,8 @@ test('borrar: un producto vendido y ya cerrado se va con su venta y el cierre ba
     expect(r.ok(), `${ruta}: ${await r.text()}`).toBeTruthy()
     return r.json()
   }
+  // Cierra CUALQUIER caja abierta de la base compartida: solo es seguro porque los specs corren en
+  // serie (playwright.config.ts: workers: 1 y fullyParallel: false), como los demás.
   const cerrarCuadrada = async () => {
     const caja = await llamar('/caja/actual', undefined, 'get')
     if (!caja.abierta) return undefined
