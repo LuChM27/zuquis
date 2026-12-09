@@ -9,7 +9,7 @@ un producto…) no son usos: se borran junto con el registro.
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import Table, delete, func, select
+from sqlalchemy import Table, delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from app.core.modelo import Base
 from app.modules.auditoria.service import auditar
 from app.modules.auth.models import SesionRefresh, Usuario
 from app.modules.auth.service import revocar_familia
+from app.modules.borrado import documentos
 from app.modules.carta.models import Categoria, Modificador, Producto
 from app.modules.clientes.models import Cliente
 from app.modules.compras.models import Proveedor
@@ -176,11 +177,85 @@ def impacto(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID) -> dict:
     return {"nombre": obj.nombre, "usos": lista, "en_uso": bool(lista)}
 
 
-def borrar(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str) -> None:
+def _con_todo(nombre: str) -> None:
+    if nombre not in documentos.REGLAS_TODO:
+        raise _no_se_puede(
+            "Esto no se borra con todo su historial: desactívalo o bórralo manteniendo el "
+            "historial."
+        )
+
+
+def impacto_todo(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID) -> dict:
+    """Qué se borra con todo su historial: documentos completos, cierres que cambian y si las
+    existencias se recalculan. No borra nada."""
     tipo = _tipo(nombre)
     obj = _registro(db, ctx, tipo, id_)
+    _con_todo(nombre)
+    conjunto = documentos.reunir(db, ctx.sede_id, nombre, obj.id)
+    return {"nombre": obj.nombre} | documentos.resumen(db, conjunto, nombre, obj.id)
+
+
+def _marca(db: Session, valor: str) -> None:
+    """La marca de la transacción que deja borrar los libros (migración 0015)."""
+    db.execute(text("SELECT set_config('zuquis.borrado_total', :v, true)"), {"v": valor})
+
+
+def _borrar_todo(db: Session, ctx: Contexto, nombre: str, tipo: Tipo, obj) -> None:
+    etiqueta, id_ = obj.nombre, obj.id
+    tabla = tipo.modelo.__tablename__
+    libros = documentos.Libros()
+    try:
+        conjunto = documentos.reunir(db, ctx.sede_id, nombre, id_)
+        _marca(db, "on")
+        documentos.borrar_documentos(db, conjunto, libros)
+        documentos.borrar_lo_propio(db, nombre, id_, libros)
+        _borrar_propias(db, tipo, id_)
+        db.execute(delete(tipo.modelo.__table__).where(tipo.modelo.__table__.c.id == id_))
+        libros.conteos[tabla] += 1
+        documentos.recalcular(db, libros)
+        _marca(db, "off")
+    except IntegrityError as e:
+        # Algo que las reglas no conocen todavía lo usa. No se borra nada.
+        db.rollback()
+        raise _no_se_puede(
+            f"{etiqueta} no se pudo borrar con todo su historial: algo más lo usa. "
+            "No se borró nada."
+        ) from e
+    except Exception:
+        db.rollback()  # la marca se apaga sola con la transacción
+        raise
+    db.expunge(obj)
+    db.expire_all()  # lo que la sesión tenía en memoria pudo cambiar o irse
+    auditar(
+        db,
+        ctx,
+        "borrar",
+        tabla,
+        id_,
+        antes={"nombre": etiqueta, "modo": "todo", "registros": dict(libros.conteos)},
+    )
+    db.commit()
+
+
+def borrar(
+    db: Session,
+    ctx: Contexto,
+    nombre: str,
+    id_: uuid.UUID,
+    modo: str,
+    confirmacion: str | None = None,
+) -> None:
+    tipo = _tipo(nombre)
+    obj = _registro(db, ctx, tipo, id_)
+    if modo == "todo":
+        _con_todo(nombre)
     _reglas(db, ctx, nombre, obj)
     etiqueta = obj.nombre
+    if modo == "todo":
+        if confirmacion != etiqueta:
+            raise Conflicto("CONFIRMACION", "Escribe el nombre exacto para confirmar.")
+        _borrar_todo(db, ctx, nombre, tipo, obj)
+        return
     if modo == "mantener":
         obj.borrado_en = ahora()
         setattr(obj, tipo.campo_activo, False)
