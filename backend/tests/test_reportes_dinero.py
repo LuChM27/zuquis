@@ -187,6 +187,41 @@ def test_propinas_y_domicilios(cliente, admin, carta, metodos, reloj, domiciliar
     ] == [("Carlos", 1, 5000)]
 
 
+def test_domicilios_de_un_domiciliario_borrado_siguen_cuadrando(
+    cliente, admin, carta, metodos, reloj, domiciliario, db
+):
+    """Al borrar al domiciliario se van sus domicilios, pero las ventas conservan el valor."""
+    _abrir(cliente, admin, reloj)
+    vendida(
+        cliente,
+        admin,
+        {
+            "tipo_servicio": "domicilio",
+            "items": [{"producto_id": carta["pastel"]["id"], "cantidad": "1"}],
+            "valor_domicilio": 5000,
+            "domicilio": {"domiciliario_id": domiciliario["id"], "direccion": "Calle 1"},
+            "pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 9500}],
+        },
+    )
+    vendida(cliente, admin, malteada(carta, metodos, pago=16000))  # sin domicilio: no cuenta
+
+    def por_domiciliario():
+        dom = reporte(cliente, admin, "domicilios", HOY, HOY).json()
+        return [
+            (f["domiciliario"], f["n"], f["valor"])
+            for f in seccion(dom, "Por domiciliario")["filas"]
+        ]
+
+    assert por_domiciliario() == [("Carlos", 1, 5000)]
+    r = cliente.delete(
+        f"{API}/borrado/domiciliarios/{domiciliario['id']}",
+        headers=admin,
+        params={"modo": "todo", "confirmacion": "Carlos"},
+    )
+    assert r.status_code == 204, r.text
+    assert por_domiciliario() == [("Domiciliario borrado", 1, 5000)]
+
+
 def test_cajero_no_ve_reportes_de_dinero(cliente, crear_usuario, login):
     """Su arqueo lo ve en la pantalla de Caja; los cierres de la sede son del admin/contador."""
     cajero = login(crear_usuario("cajero", email="caja@zuquis.co"))

@@ -766,3 +766,271 @@ def test_borrar_todo_en_una_sede_no_toca_la_otra(
     assert db.execute(text(arqueo), {"s": norte.id}).all() == arqueo_b
     assert motor.stock(db, norte.id, "producto", uuid.UUID(croissant_b["id"])) == 7
     assert motor.verificar(db, norte.id)[1] == []
+
+
+# --- Menores de la entrega 3b ------------------------------------------------------------------
+
+PASTEL = "Pastel de pollo"
+
+
+def test_en_acepta_cualquier_iterable_y_no_toca_las_consultas(db):
+    from sqlalchemy import func, select
+
+    lotes = documentos._t("lotes")
+    clave = uuid.uuid4()
+    por_id = {clave: "x"}
+    for ids in (por_id.keys(), (i for i in [clave]), iter([clave]), por_id.keys() | set()):
+        consulta = select(func.count()).select_from(lotes).where(documentos.en(lotes.c.id, ids))
+        assert db.scalar(consulta) == 0
+    subconsulta = select(lotes.c.id).where(lotes.c.id == clave)
+    assert "ANY" not in str(documentos.en(lotes.c.id, subconsulta))
+    assert "ANY" in str(documentos.en(lotes.c.id, por_id.keys()))
+
+
+def test_ejemplos_con_la_misma_fecha_salen_en_orden_estable(
+    cliente, admin, metodos, arriendo_cat, caja_abierta, db
+):
+    ids = []
+    for descripcion in ("Gasto A", "Gasto B", "Gasto C"):
+        g = post(
+            cliente,
+            admin,
+            "/gastos",
+            {
+                "categoria_id": arriendo_cat,
+                "descripcion": descripcion,
+                "monto": 1000,
+                "metodo_pago_id": metodos["Efectivo"],
+                "fuente": "caja",
+            },
+        )
+        ids.append(g["id"])
+    for _ in range(2):  # repetir la consulta no cambia el orden
+        datos = impacto_todo(cliente, admin, "categorias-gasto", arriendo_cat).json()
+        doc = next(d for d in datos["documentos"] if d["tipo"] == "gastos")
+        assert doc["cantidad"] == 3
+        fechas = {e["fecha"] for e in doc["ejemplos"]}
+        assert len(fechas) == 1  # empate de fecha: el orden lo decide el desempate
+        esperado_ = db.execute(
+            text("SELECT descripcion FROM gastos WHERE categoria_id = :c ORDER BY id DESC"),
+            {"c": arriendo_cat},
+        ).scalars()
+        assert [e["descripcion"] for e in doc["ejemplos"]] == list(esperado_)
+
+
+def test_mas_de_cinco_documentos_dan_cinco_ejemplos_y_la_cantidad_total(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    for _ in range(7):
+        solo_pastel(cliente, admin, carta, metodos)
+    doc = impacto_todo(cliente, admin, "productos", carta["pastel"]["id"]).json()["documentos"][0]
+    assert (doc["tipo"], doc["cantidad"], len(doc["ejemplos"])) == ("ventas", 7, 5)
+    numeros = [int(e["numero"]) for e in doc["ejemplos"]]
+    assert numeros == sorted(numeros, reverse=True)
+
+
+def test_la_caja_con_neto_cero_aparece_en_los_cierres_con_sus_metodos(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    """Una caja cuyo neto es 0 pero cuyas filas por método cambian no puede ocultarse."""
+    from app.modules.caja.models import CajaMovimiento
+
+    venta = solo_pastel(cliente, admin, carta, metodos)
+    sesion = db.execute(
+        text("SELECT caja_sesion_id FROM caja_movimientos WHERE referencia_id = :v"),
+        {"v": venta["id"]},
+    ).scalar_one()
+    # Un reverso de la misma venta por otro método: efectivo +4.500 y Nequi −4.500, neto 0.
+    db.add(
+        CajaMovimiento(
+            sede_id=SEDE_PRINCIPAL,
+            caja_sesion_id=sesion,
+            tipo="venta",
+            metodo_pago_id=uuid.UUID(metodos["Nequi"]),
+            monto=-4500,
+            referencia_tipo="venta",
+            referencia_id=uuid.UUID(venta["id"]),
+        )
+    )
+    db.commit()
+
+    datos = impacto_todo(cliente, admin, "productos", carta["pastel"]["id"]).json()
+    (cierre,) = datos["cierres"]
+    assert cierre["caja_sesion_id"] == str(sesion)
+    assert cierre["cambio"] == 0
+    por_metodo = {m["metodo"]: m["cambio"] for m in cierre["metodos"]}
+    assert por_metodo == {"Efectivo": -4500, "Nequi": 4500}
+
+
+def test_la_caja_con_neto_cero_real_aparece_sin_metodos_que_cambien(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    """Venta pagada y anulada: neto 0 y ningún método cambia, pero la caja se lista."""
+    venta = solo_pastel(cliente, admin, carta, metodos)
+    r = cliente.post(f"{API}/ventas/{venta['id']}/anular", headers=admin, json={"motivo": "Error"})
+    assert r.status_code == 200, r.text
+    datos = impacto_todo(cliente, admin, "productos", carta["pastel"]["id"]).json()
+    (cierre,) = datos["cierres"]
+    assert (cierre["cambio"], cierre["metodos"]) == (0, [])
+
+
+def test_adicion_borrada_se_lleva_la_venta_completa(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    r = vender(
+        cliente,
+        admin,
+        {
+            "tipo_servicio": "local",
+            "items": [
+                {
+                    "producto_id": carta["malteada"]["id"],
+                    "cantidad": "1",
+                    "modificador_ids": [carta["helado"]["id"]],
+                },
+                {"producto_id": carta["pastel"]["id"], "cantidad": "1"},
+            ],
+            "pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 16000 + 5000 + 4500}],
+        },
+    )
+    assert r.status_code == 201, r.text
+    con = r.json()
+    otra = solo_pastel(cliente, admin, carta, metodos)
+    cerrar_cuadrada(cliente, admin)
+
+    datos = impacto_todo(cliente, admin, "adiciones", carta["helado"]["id"]).json()
+    assert {d["tipo"]: d["cantidad"] for d in datos["documentos"]} == {"ventas": 1}
+    r = borrar_todo(cliente, admin, "adiciones", carta["helado"]["id"], "Bola de helado")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "ventas WHERE id = :v", v=con["id"]) == 0
+    assert cuantos(db, "venta_items WHERE venta_id = :v", v=con["id"]) == 0
+    assert cuantos(db, "venta_item_modificadores") == 0
+    assert cuantos(db, "caja_movimientos WHERE referencia_id = :v", v=con["id"]) == 0
+    assert cuantos(db, "modificadores WHERE id = :m", m=carta["helado"]["id"]) == 0
+    assert cuantos(db, "ventas WHERE id = :v", v=otra["id"]) == 1
+    assert stock(db, "producto", carta["pastel"]["id"]) == 11
+    sano(db)
+
+
+def test_pedido_cobrado_se_va_con_items_comanda_movimientos_y_venta(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    from tests.fixtures_pedidos import items_mesa, tomar
+    from tests.test_pedidos_cobro import TOTAL_MESA, cobrar
+
+    p = tomar(cliente, admin, items_mesa(carta)).json()
+    r = cobrar(cliente, admin, p["id"], TOTAL_MESA, metodo=metodos["Efectivo"])
+    assert r.status_code == 201, r.text
+    venta = r.json()
+    otra = solo_pastel(cliente, admin, carta, metodos)
+    assert cuantos(db, "comandas WHERE pedido_id = :p", p=p["id"]) == 1
+    assert cuantos(db, "movimientos_inventario WHERE referencia_tipo = 'pedido_item'") > 0
+    cerrar_cuadrada(cliente, admin)
+
+    datos = impacto_todo(cliente, admin, "productos", carta["malteada"]["id"]).json()
+    assert {d["tipo"]: d["cantidad"] for d in datos["documentos"]} == {"ventas": 1, "pedidos": 1}
+    r = borrar_todo(cliente, admin, "productos", carta["malteada"]["id"], "Malteada de brownie")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "pedidos WHERE id = :p", p=p["id"]) == 0
+    assert cuantos(db, "pedido_items WHERE pedido_id = :p", p=p["id"]) == 0
+    assert cuantos(db, "pedido_item_modificadores") == 0
+    assert cuantos(db, "comandas WHERE pedido_id = :p", p=p["id"]) == 0
+    assert cuantos(db, "movimientos_inventario WHERE referencia_tipo = 'pedido_item'") == 0
+    assert cuantos(db, "ventas WHERE id = :v", v=venta["id"]) == 0
+    assert cuantos(db, "caja_movimientos WHERE referencia_id = :v", v=venta["id"]) == 0
+    assert cuantos(db, "ventas WHERE id = :v", v=otra["id"]) == 1
+    sano(db)
+
+
+def test_venta_anulada_se_va_con_su_reverso_y_el_arqueo_queda_bien(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    anulada = con_croissant(cliente, admin, carta, metodos)
+    r = cliente.post(
+        f"{API}/ventas/{anulada['id']}/anular", headers=admin, json={"motivo": "Pedido repetido"}
+    )
+    assert r.status_code == 200, r.text
+    solo_pastel(cliente, admin, carta, metodos)
+    cerrar_cuadrada(cliente, admin)
+    neto = "SELECT coalesce(sum(monto), 0) FROM caja_movimientos WHERE referencia_id = :v"
+    assert db.execute(text(neto), {"v": anulada["id"]}).scalar_one() == 0
+    assert cuantos(db, "caja_movimientos WHERE referencia_id = :v", v=anulada["id"]) > 1
+    esperado_antes = db.execute(text("SELECT esperado FROM caja_arqueos")).scalars().all()
+
+    r = borrar_todo(cliente, admin, "productos", carta["croissant"]["id"], CROISSANT)
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "ventas WHERE id = :v", v=anulada["id"]) == 0
+    assert cuantos(db, "caja_movimientos WHERE referencia_id = :v", v=anulada["id"]) == 0
+    # Su neto era 0: lo esperado de la caja no cambia y la diferencia sigue en 0.
+    assert db.execute(text("SELECT esperado FROM caja_arqueos")).scalars().all() == esperado_antes
+    assert db.execute(text("SELECT count(*) FROM caja_arqueos WHERE diferencia <> 0")).scalar() == 0
+    sano(db)
+
+
+def test_gasto_de_una_cuota_se_va_pero_la_cuota_y_el_compuesto_quedan(
+    cliente, admin, metodos, arriendo_cat, caja_abierta, db
+):
+    r = crear_compuesto(cliente, admin, arriendo_cat)
+    assert r.status_code == 201, r.text
+    cuota = r.json()["cuotas"][0]
+    r = pagar(cliente, admin, cuota["id"], cuota["monto"], metodos["Nequi"])
+    assert r.status_code in (200, 201), r.text
+    assert cuantos(db, "gastos WHERE cuota_id = :c", c=cuota["id"]) == 1
+    cuotas = cuantos(db, "cuotas_gasto")
+
+    r = borrar_todo(cliente, admin, "metodos-pago", metodos["Nequi"], "Nequi")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "gastos") == 0
+    assert cuantos(db, "gastos WHERE cuota_id = :c", c=cuota["id"]) == 0
+    assert cuantos(db, "caja_movimientos WHERE referencia_tipo = 'gasto'") == 0
+    assert cuantos(db, "gastos_compuestos") == 1  # el compuesto sigue
+    assert cuantos(db, "cuotas_gasto") == cuotas  # y la cuota, ahora sin pagar
+    assert cuantos(db, "cuotas_gasto WHERE id = :c", c=cuota["id"]) == 1
+    sano(db)
+
+
+def test_compuesto_que_se_queda_pierde_su_anterior_si_este_se_borra(
+    cliente, admin, arriendo_cat, caja_abierta, db
+):
+    otras = cliente.get(f"{API}/categorias-gasto", headers=admin).json()
+    otra = next(c for c in otras if c["nombre"] != "Arriendo del local" and not c.get("sistema"))
+    a = crear_compuesto(cliente, admin, arriendo_cat)
+    assert a.status_code == 201, a.text
+    b = crear_compuesto(
+        cliente, admin, otra["id"], desde="2027-01-01", hasta="2027-01-31", descripcion="Enero"
+    )
+    assert b.status_code == 201, b.text
+    db.execute(
+        text("UPDATE gastos_compuestos SET anterior_id = :a WHERE id = :b"),
+        {"a": a.json()["id"], "b": b.json()["id"]},
+    )
+    db.commit()
+
+    r = borrar_todo(cliente, admin, "categorias-gasto", arriendo_cat, "Arriendo del local")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "gastos_compuestos WHERE id = :a", a=a.json()["id"]) == 0
+    anterior = db.execute(
+        text("SELECT anterior_id FROM gastos_compuestos WHERE id = :b"), {"b": b.json()["id"]}
+    ).one()
+    assert anterior[0] is None
+
+
+def test_impacto_todo_de_un_metodo_de_pago_cuenta_documentos_y_cierres(
+    cliente, admin, carta, metodos, caja_abierta, db
+):
+    mixta = vender(cliente, admin, venta_mockup(carta, metodos)).json()
+    solo_pastel(cliente, admin, carta, metodos)  # solo efectivo: no es del método
+    cerrar_cuadrada(cliente, admin)
+
+    datos = impacto_todo(cliente, admin, "metodos-pago", metodos["Nequi"]).json()
+    assert datos["nombre"] == "Nequi"
+    assert [(d["tipo"], d["cantidad"]) for d in datos["documentos"]] == [("ventas", 1)]
+    assert datos["documentos"][0]["ejemplos"][0]["numero"] == str(mixta["numero"])
+    (cierre,) = datos["cierres"]
+    assert cierre["abierta"] is False
+    assert cierre["cambio"] == -48500
+    assert {m["metodo"]: m["cambio"] for m in cierre["metodos"]} == {
+        "Efectivo": -28500,
+        "Nequi": -20000,
+    }
+    assert datos["existencias"] is True
