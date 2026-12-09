@@ -41,7 +41,9 @@ try {
             } catch {
                 Write-Host "El respaldo falló: $_"
                 Start-Service ZuquisAPI, ZuquisTareas
-                if ((Get-Service ZuquisImpresion).StartType -eq 'Automatic') { Start-Service ZuquisImpresion }
+                foreach ($id in 'ZuquisImpresion', 'ZuquisTunel') {
+                    if ((Existe-Servicio $id) -and (Get-Service $id).StartType -eq 'Automatic') { Start-Service $id }
+                }
                 $codigo = 10
                 throw 'No se pudo hacer el respaldo.'
             }
@@ -79,6 +81,7 @@ try {
         }
         Abrir-Firewall -Puerto $puerto -Datos $Datos
         Escribir-Acceso -Programas $Programas -Puerto $puerto
+        Aplicar-TunelSinCortar -Datos $Datos
         Write-Host "Actualización a $VersionNueva terminada."
     }
 } catch {

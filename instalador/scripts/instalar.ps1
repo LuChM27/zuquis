@@ -1,19 +1,22 @@
 ﻿# Instalación nueva de Zuqui's (#50). La corre el asistente después de copiar los archivos.
 #
 #   instalar.ps1 -Programas "C:\Program Files\Zuquis" -AdminNombre "Ana" -AdminEmail a@b.co `
-#                -ClaveArchivo <archivo con la clave> [-Impresora "POS-80"]
+#                -ClaveArchivo <archivo con la clave> [-Impresora "POS-80"] [-Tunel si|no]
 #
 # La clave del administrador llega en un archivo de la carpeta temporal privada del asistente:
 # se lee, se borra y se le pasa a Python por la entrada estándar (nunca en la línea de comandos).
 # Si -Impresora va vacío, el servicio de impresión queda instalado pero sin arrancar: se conecta
 # después con el acceso directo «Conectar impresora» (conectar-impresora.ps1).
+# -Tunel si deja activo el túnel HTTPS de Cloudflare para los celulares (#70); se cambia después
+# con el acceso directo «Celulares por internet» (celulares-internet.ps1).
 param(
     [Parameter(Mandatory)][string]$Programas,
     [string]$Datos = (Join-Path $env:ProgramData 'Zuquis'),
     [Parameter(Mandatory)][string]$AdminNombre,
     [Parameter(Mandatory)][string]$AdminEmail,
     [Parameter(Mandatory)][string]$ClaveArchivo,
-    [string]$Impresora = ''
+    [string]$Impresora = '',
+    [ValidateSet('si', 'no')][string]$Tunel = 'si'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'comun.ps1')
@@ -34,14 +37,16 @@ try {
     Inicializar-Base -Programas $Programas -Datos $Datos -ClaveDb $claveDb
 
     Escribir-ZuquisIni $ini ([ordered]@{
-            DATABASE_URL  = "postgresql+psycopg://zuquis:$claveDb@127.0.0.1:$PUERTO_DB/zuquis"
-            JWT_SECRET    = (Nueva-Clave 48)
-            COOKIE_SECURE = 'false'
-            ARCHIVOS_DIR  = (Join-Path $Datos 'archivos')
-            WEB_DIR       = (Join-Path $Programas 'web')
-            GTK_DIR       = (Join-Path $Programas 'gtk\bin')
-            TAREAS_HORA   = '02:00'
-            PUERTO        = $puerto
+            DATABASE_URL   = "postgresql+psycopg://zuquis:$claveDb@127.0.0.1:$PUERTO_DB/zuquis"
+            JWT_SECRET     = (Nueva-Clave 48)
+            COOKIE_SECURE  = 'false'
+            ARCHIVOS_DIR   = (Join-Path $Datos 'archivos')
+            WEB_DIR        = (Join-Path $Programas 'web')
+            GTK_DIR        = (Join-Path $Programas 'gtk\bin')
+            TAREAS_HORA    = '02:00'
+            PUERTO         = $puerto
+            TUNEL          = $Tunel
+            TUNEL_METRICAS = '127.0.0.1:20241'
         })
     Proteger-Carpeta $ini
 
@@ -62,6 +67,7 @@ try {
 
     Abrir-Firewall -Puerto $puerto -Datos $Datos
     Escribir-Acceso -Programas $Programas -Puerto $puerto
+    Aplicar-TunelSinCortar -Datos $Datos
     Write-Host "Instalación terminada: http://localhost$(if ($puerto -ne 80) { ":$puerto" })"
 } finally {
     Stop-Transcript | Out-Null

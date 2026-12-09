@@ -90,6 +90,10 @@ class Configuracion(BaseSettings):
     gtk_dir: str | None = None
     # Puerto donde escucha la API en el local (lo usa el servicio de Windows).
     puerto: int = 8000
+    # Página de métricas de cloudflared (servicio ZuquisTunel, #70): da la dirección del túnel.
+    tunel_metricas: str = "127.0.0.1:20241"
+    # Dirección fija del túnel con dominio propio; sin ella se usa la del túnel rápido.
+    tunel_url: str | None = None
 
     @field_validator("jwt_secret")
     @classmethod
