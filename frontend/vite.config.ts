@@ -33,7 +33,8 @@ export default defineConfig({
       workbox: { navigateFallbackDenylist: [/^\/api\//] },
     }),
   ],
-  server: { proxy },
+  // Deja entrar al servidor de desarrollo por un túnel rápido de Cloudflare (*.trycloudflare.com).
+  server: { proxy, allowedHosts: ['.trycloudflare.com'] },
   preview: { proxy },
   test: {
     environment: 'jsdom',
