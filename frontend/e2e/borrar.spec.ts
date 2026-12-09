@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const ADMIN = {
   email: process.env.E2E_ADMIN_EMAIL ?? 'admin@zuquis.local',

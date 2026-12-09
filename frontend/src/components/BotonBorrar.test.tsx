@@ -126,14 +126,14 @@ describe('Borrar con todo su historial', () => {
   }
   let respuestaBorrar: Response
 
-  function montarTodo(conTodo?: boolean) {
+  function montarTodo(conTodo?: boolean, datos: unknown = TODO) {
     llamadas = []
     respuestaBorrar = new Response(null, { status: 204 })
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         llamadas.push({ url, metodo: init?.method ?? 'GET' })
-        if (url.endsWith('/impacto-todo')) return new Response(JSON.stringify(TODO), { status: 200 })
+        if (url.endsWith('/impacto-todo')) return new Response(JSON.stringify(datos), { status: 200 })
         if (url.endsWith('/impacto')) return new Response(JSON.stringify(USO), { status: 200 })
         return respuestaBorrar
       }),
@@ -168,6 +168,17 @@ describe('Borrar con todo su historial', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
     const botones = (await screen.findAllByRole('button')).map((b) => b.textContent)
     expect(botones.indexOf('Borrar con todo su historial')).toBeGreaterThan(botones.indexOf('Borrar y mantener el historial'))
+  })
+
+  it('muestra la descripción de los documentos sin número', async () => {
+    montarTodo(undefined, {
+      ...TODO,
+      documentos: [
+        { tipo: 'gastos', etiqueta: 'gastos', cantidad: 1, ejemplos: [{ numero: null, descripcion: 'Harina de la semana', fecha: '2026-12-03', total: 20000 }] },
+      ],
+    })
+    await abrirPaso()
+    expect(await screen.findByText(/Harina de la semana/)).toBeInTheDocument()
   })
 
   it('muestra documentos, cierres y existencias antes de confirmar', async () => {

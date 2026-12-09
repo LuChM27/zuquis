@@ -26,7 +26,7 @@ const lista = (usos: Impacto['usos']) => {
 
 interface ImpactoTodo {
   nombre: string
-  documentos: { tipo: string; etiqueta: string; cantidad: number; ejemplos: { numero: string; fecha: string; total: number }[] }[]
+  documentos: { tipo: string; etiqueta: string; cantidad: number; ejemplos: { numero: string | null; descripcion: string | null; fecha: string; total: number }[] }[]
   cierres: { caja_sesion_id: string; fecha: string; abierta: boolean; cambio: number }[]
   existencias: boolean
 }
@@ -132,6 +132,7 @@ function DialogoBorrar({
     queryFn: () => api<ImpactoTodo>(`/borrado/${tipo}/${id}/impacto-todo`),
     enabled: paso === 'todo',
     retry: false,
+    gcTime: 0,
   })
 
   async function borrar(modo: 'definitivo' | 'mantener' | 'todo') {
@@ -186,9 +187,9 @@ function DialogoBorrar({
                 <p className="font-semibold">Se borran completos: {resumen(t.documentos)}.</p>
                 {t.documentos.map((d) => (
                   <ul key={d.tipo} className="grid gap-1 text-sm text-cafe-medio">
-                    {d.ejemplos.map((e) => (
-                      <li key={e.numero}>
-                        {(SINGULAR[d.tipo] ?? d.etiqueta).replace(/^./, (c) => c.toUpperCase())} {e.numero} · {diaMes(e.fecha)} · {pesos(e.total)}
+                    {d.ejemplos.map((e, i) => (
+                      <li key={`${e.numero ?? e.descripcion ?? ''}-${i}`}>
+                        {(SINGULAR[d.tipo] ?? d.etiqueta).replace(/^./, (c) => c.toUpperCase())} {e.numero ?? e.descripcion ?? ''} · {diaMes(e.fecha)} · {pesos(e.total)}
                       </li>
                     ))}
                     {d.cantidad > d.ejemplos.length && <li>y {d.cantidad - d.ejemplos.length} más</li>}
