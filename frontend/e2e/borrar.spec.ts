@@ -82,8 +82,15 @@ test('borrar: un producto vendido y ya cerrado se va con su venta y el cierre ba
   await expect(page.getByText(`«${producto.nombre}» se borró con todo su historial.`)).toBeVisible()
 
   // 4. La venta ya no está en Ventas y el cierre espera lo de antes de vender.
+  // Se espera la respuesta de la lista antes de contar filas: si no, 0 filas podría ser «aún cargando».
+  const lista = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/ventas' && r.ok(),
+  )
   await page.goto('/ventas')
+  const cuerpo = JSON.stringify(await (await lista).json())
+  expect(cuerpo).not.toContain(producto.nombre)
   await expect(page.getByRole('heading', { level: 1, name: 'Ventas' })).toBeVisible()
+  await expect(page.getByText('Cargando…')).toHaveCount(0)
   await expect(page.getByRole('row', { name: new RegExp(producto.nombre) })).toHaveCount(0)
   const despues = await llamar(`/caja/sesiones/${cierre.id}`, undefined, 'get')
   expect(efectivo(despues.arqueos)).toBe(100000)
