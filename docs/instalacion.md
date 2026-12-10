@@ -121,8 +121,10 @@ Los respaldos diarios automáticos llegan con #51; por ahora solo hay respaldos 
 
 El instalador se arma y se publica **desde el PC de desarrollo**, no en GitHub Actions (sus
 minutos son limitados). Requisitos, una sola vez: Node 22, Python 3.12+, `gh` con sesión,
-Inno Setup 6 (`winget install JRSoftware.InnoSetup`) y MSYS2 con Pango
-(`winget install MSYS2.MSYS2`, y en MSYS2: `pacman -S mingw-w64-x86_64-pango`).
+Inno Setup 6 (`winget install JRSoftware.InnoSetup`), MSYS2 con Pango
+(`winget install MSYS2.MSYS2`, y en MSYS2: `pacman -S mingw-w64-x86_64-pango`) y el
+redistribuible de Visual C++ (`winget install Microsoft.VCRedist.2015+.x64`; casi siempre ya está),
+del que se copian las DLL que PostgreSQL necesita para que el PC del local no tenga que instalarlo.
 
 1. Con todo fusionado en `main` y el CI en verde, en una PowerShell **como administrador**:
 

@@ -79,6 +79,14 @@ try {
     Get-ChildItem (Join-Path $Salida 'pgsql') -Directory |
         Where-Object { $_.Name -like 'pgAdmin*' -or $_.Name -in 'StackBuilder', 'doc', 'include', 'symbols' } |
         Remove-Item -Recurse -Force
+    # Los binarios de PostgreSQL usan Visual C++ (vcruntime140 y, por ICU, msvcp140) y no lo traen:
+    # sin esto, en un Windows sin el redistribuible de Visual C++ la base no arranca. Van junto a los
+    # .exe (despliegue local, permitido por Microsoft) y Windows los busca ahí primero.
+    foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+        $origen = Join-Path $env:SystemRoot "System32\$dll"
+        if (-not (Test-Path $origen)) { throw "Falta $dll en este PC: winget install Microsoft.VCRedist.2015+.x64" }
+        Copy-Item $origen (Join-Path $Salida "pgsql\bin\$dll")
+    }
 
     # GTK/Pango de MSYS2 (mingw64): en el runner solo está instalado pango y sus dependencias,
     # así que se copia todo bin\*.dll. fontconfig busca su configuración en ..\etc\fonts.
