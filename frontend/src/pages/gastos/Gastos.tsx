@@ -81,7 +81,15 @@ function ListaGastos({ elegido, alElegir }: { elegido?: string; alElegir: (id: s
   const gastos = useQuery({ queryKey: ['gastos', url], queryFn: () => api<Pagina<Gasto>>(url) })
   usePaginaValida(vista, gastos.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((gastos.data?.total ?? 0) / TAMANO))
-  const actual = gastos.data?.items.find((g) => g.id === elegido)
+  const enPagina = gastos.data?.items.find((g) => g.id === elegido)
+  // Un enlace puede pedir un gasto que no está en la página visible: se trae aparte.
+  const suelto = useQuery({
+    queryKey: ['gastos', 'detalle', elegido],
+    queryFn: () => api<Gasto>(`/gastos/${elegido}`),
+    enabled: !!elegido && elegido !== 'nuevo' && gastos.isSuccess && !enPagina,
+    retry: false,
+  })
+  const actual = enPagina ?? (suelto.data?.id === elegido ? suelto.data : undefined)
 
   return (
     <ListaDetalle
