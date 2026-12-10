@@ -50,6 +50,11 @@ const RESPUESTAS: Record<string, unknown> = {
   '/api/v1/insumos/leche/recetas': [],
   '/api/v1/productos?tipo=lote': [],
   '/api/v1/producciones?page=1&size=50': { items: [], total: 0, page: 1, size: 50 },
+  '/api/v1/producciones/p9': {
+    id: 'p9', producto_id: 'pan', producto: 'Pan de bono', receta_version: 1, cantidad_producida: '20.0000', costo_total: 10000,
+    costo_unitario: '500.000000', fecha_vencimiento: null, consumos: [], receta_id: 'r1', lote_resultante_id: null,
+    responsable: 'Ana', fecha: '2026-11-02T15:00:00Z', anulada: false, motivo_anulacion: null,
+  },
   '/api/v1/insumos?incluir_inactivos=true': [
     {
       id: 'harina',
@@ -248,5 +253,13 @@ describe('Inventario', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }))
     expect(await screen.findByLabelText('Nombre')).toHaveValue('Leche entera')
     expect(screen.queryByRole('button', { name: 'Editar ficha' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Producción desde un enlace', () => {
+  it('abre una producción que no está en la lista', async () => {
+    montar(['produccion.crear'], '/inventario?pestana=produccion&produccion=p9')
+    expect(await screen.findByText('Pan de bono')).toBeInTheDocument()
+    expect(peticiones.some((p) => p.url === '/api/v1/producciones/p9')).toBe(true)
   })
 })

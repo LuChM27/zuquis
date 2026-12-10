@@ -11,7 +11,7 @@ import { api } from '../../lib/api'
 import { pesos } from '../../lib/formato'
 import type { Adicion, Producto } from '../../lib/tipos'
 import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
-import { mensajeDeError, useSeleccion } from '../configuracion/acciones'
+import { mensajeDeError, useSeleccionDeEnlace } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { EditorReceta } from './EditorReceta'
 
@@ -23,7 +23,7 @@ export function Adiciones() {
     queryFn: () => api<Adicion[]>('/modificadores?incluir_inactivos=true'),
   })
   const productos = useQuery({ queryKey: ['productos', 'todos'], queryFn: () => api<Producto[]>('/productos?incluir_inactivos=true') })
-  const { sel, version, elegir, fijar } = useSeleccion()
+  const { sel, version, elegir, fijar } = useSeleccionDeEnlace('adicion')
   const todos = adiciones.data ?? []
   const estado = useVistaLista('adiciones', { filtros: { estado: 'activas' } })
   const lista = filtrarOrdenar(todos, estado.vista, {
