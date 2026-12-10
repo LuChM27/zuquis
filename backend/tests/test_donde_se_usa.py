@@ -242,3 +242,63 @@ def test_sin_permiso_403(cliente, admin, carta, crear_usuario, login):
     cajero = login(crear_usuario("cajero"))
     r = donde(cliente, cajero, "productos", carta["soda"]["id"])
     assert r.status_code == 403
+
+
+# --- Con todo su historial (Task 3) -------------------------------------------------------------
+
+
+def coincide_con_impacto_todo(cliente, headers, tipo, id_) -> dict:
+    r = cliente.get(f"{API}/borrado/{tipo}/{id_}/impacto-todo", headers=headers)
+    assert r.status_code == 200, r.text
+    esperado_ = {d["tipo"]: d["cantidad"] for d in r.json()["documentos"]}
+    datos = usos(cliente, headers, tipo, id_, modo="todo")
+    assert {g["grupo"]: g["cantidad"] for g in datos["grupos"]} == esperado_
+    assert datos["conteos"] == []
+    return datos
+
+
+def test_todo_coincide_con_impacto_todo(cliente, admin, carta, metodos, caja_abierta):
+    item = [{"producto_id": carta["pastel"]["id"], "cantidad": "1"}]
+    tomar(cliente, admin, item, identificacion="Mesa 1")
+    cobrado = tomar(cliente, admin, item, identificacion="Mesa 2").json()
+    r = cliente.post(
+        f"{API}/pedidos/{cobrado['id']}/cobrar",
+        headers=admin | {"Idempotency-Key": str(uuid.uuid4())},
+        json={"pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 4500}]},
+    )
+    assert r.status_code == 201, r.text
+    datos = coincide_con_impacto_todo(cliente, admin, "productos", carta["pastel"]["id"])
+    pedidos = {f["id"]: f for f in grupo(datos, "pedidos")["filas"]}
+    assert pedidos[cobrado["id"]]["abierto"] is False
+    assert pedidos[cobrado["id"]]["venta_numero"] == str(r.json()["numero"])
+
+
+def test_todo_con_gastos_compuestos(cliente, admin, metodos, arriendo_cat, caja_abierta):
+    from tests.fixtures_compuestos import crear_compuesto
+
+    r = crear_compuesto(cliente, admin, arriendo_cat)
+    assert r.status_code == 201, r.text
+    datos = coincide_con_impacto_todo(cliente, admin, "categorias-gasto", arriendo_cat)
+    assert grupo(datos, "compuestos")["filas"][0]["descripcion"] == "Arriendo diciembre"
+
+
+def test_todo_pagina_con_el_mismo_conjunto(cliente, admin, carta, metodos, caja_abierta):
+    item = [{"producto_id": carta["pastel"]["id"], "cantidad": "1"}]
+    cobrado = tomar(cliente, admin, item).json()
+    r = cliente.post(
+        f"{API}/pedidos/{cobrado['id']}/cobrar",
+        headers=admin | {"Idempotency-Key": str(uuid.uuid4())},
+        json={"pagos": [{"metodo_pago_id": metodos["Efectivo"], "monto": 4500}]},
+    )
+    assert r.status_code == 201, r.text
+    directo = pagina(cliente, admin, "productos", carta["pastel"]["id"], "pedidos", 1).json()
+    todo = pagina(cliente, admin, "productos", carta["pastel"]["id"], "pedidos", 1, "todo").json()
+    assert (directo["cantidad"], todo["cantidad"]) == (0, 1)
+
+
+def test_todo_en_usuarios_409(cliente, admin, crear_usuario, login):
+    u = crear_usuario("cajero")
+    login(u)
+    r = donde(cliente, admin, "usuarios", u.id, modo="todo")
+    assert r.status_code == 409
+    assert r.json()["codigo"] == "NO_SE_PUEDE_BORRAR"

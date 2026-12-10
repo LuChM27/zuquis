@@ -140,10 +140,12 @@ REGLAS_USO: dict[str, Callable[[Session, uuid.UUID, uuid.UUID], Grupos]] = {
 
 def grupos(db: Session, sede_id: uuid.UUID, tipo: str, id_: uuid.UUID, modo: str) -> Grupos:
     """Los ids de cada grupo no vacío, en el orden de GRUPOS."""
-    regla = REGLAS_USO.get(tipo)
-    if regla is None:
+    if modo == "todo":
+        encontrados = _conjunto(docs.reunir(db, sede_id, tipo, id_))
+    elif (regla := REGLAS_USO.get(tipo)) is None:
         return {}
-    encontrados = regla(db, sede_id, id_)
+    else:
+        encontrados = regla(db, sede_id, id_)
     return {g: encontrados[g] for g in GRUPOS if encontrados.get(g)}
 
 
