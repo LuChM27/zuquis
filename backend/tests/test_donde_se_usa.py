@@ -302,3 +302,13 @@ def test_todo_en_usuarios_409(cliente, admin, crear_usuario, login):
     r = donde(cliente, admin, "usuarios", u.id, modo="todo")
     assert r.status_code == 409
     assert r.json()["codigo"] == "NO_SE_PUEDE_BORRAR"
+
+
+def test_el_aviso_cuenta_documentos_como_la_lista(cliente, admin, carta, metodos, caja_abierta):
+    croissant = carta["croissant"]
+    venta_simple(cliente, admin, metodos, [(croissant, 1), (croissant, 2)], 22500)
+    r = cliente.get(f"{API}/borrado/productos/{croissant['id']}/impacto", headers=admin)
+    assert r.status_code == 200, r.text
+    usos_aviso = {u["etiqueta"]: u["cantidad"] for u in r.json()["usos"]}
+    assert usos_aviso["ventas"] == 1
+    assert r.json()["en_uso"] is True

@@ -118,7 +118,13 @@ export function DondeSeUsa({
                     return (
                       <li key={f.id}>
                         {a ? (
-                          <Link to={a} onClick={alAbrir} className="underline-offset-2 hover:underline">
+                          <Link
+                            to={a}
+                            // Ctrl, Cmd o Mayús + clic abre otra pestaña: el aviso sigue abierto para abrir más.
+                            onClick={(e) => {
+                              if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) alAbrir()
+                            }}
+                            className="underline-offset-2 hover:underline">
                             {texto}
                           </Link>
                         ) : (

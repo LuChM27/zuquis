@@ -176,7 +176,25 @@ def impacto(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID) -> dict:
     tipo = _tipo(nombre)
     obj = _registro(db, ctx, tipo, id_)
     lista = usos(db, tipo, id_)
-    return {"nombre": obj.nombre, "usos": lista, "en_uso": bool(lista)}
+    return {
+        "nombre": obj.nombre,
+        "usos": _usos_por_documento(db, ctx, nombre, obj.id, lista),
+        "en_uso": bool(lista),
+    }
+
+
+def _usos_por_documento(
+    db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, lista: list[dict]
+) -> list[dict]:
+    """Para el aviso: documentos (como «Ver dónde se usa») en vez de líneas, más lo que no es
+    documento. Así el número del aviso y el de la lista coinciden."""
+    if nombre not in donde_mod.REGLAS_USO:
+        return lista
+    grupos = donde_mod.grupos(db, ctx.sede_id, nombre, id_, "directo")
+    por_documento = [
+        {"etiqueta": donde_mod.ETIQUETAS[g], "cantidad": len(ids)} for g, ids in grupos.items()
+    ] + [u for u in lista if u["etiqueta"] in donde_mod.SIN_LISTA]
+    return sorted(por_documento, key=lambda u: -u["cantidad"]) or lista
 
 
 def _con_todo(nombre: str) -> None:

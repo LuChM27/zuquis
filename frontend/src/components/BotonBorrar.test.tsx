@@ -482,6 +482,18 @@ describe('Ver dónde se usa', () => {
     expect(router.state.location.search).toBe('?seccion=productos&producto=p9')
   })
 
+  it('ctrl+clic abre en otra pestaña sin cerrar el diálogo', async () => {
+    montarUsos()
+    await abrirUsos()
+    const enlace = await screen.findByRole('link', { name: 'Venta 1240 · 8/12 · $18.500' })
+    enlace.addEventListener('click', (e) => e.preventDefault())
+    const usuario = userEvent.setup()
+    await usuario.keyboard('{Control>}')
+    await usuario.click(enlace)
+    await usuario.keyboard('{/Control}')
+    expect(screen.getByRole('heading', { name: 'Ventas (25)' })).toBeInTheDocument()
+  })
+
   it('un error al cargar ofrece reintentar', async () => {
     montarUsos()
     let veces = 0
