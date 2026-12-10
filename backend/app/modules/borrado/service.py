@@ -19,6 +19,7 @@ from app.modules.auditoria.service import auditar
 from app.modules.auth.models import SesionRefresh, Usuario
 from app.modules.auth.service import revocar_familia
 from app.modules.borrado import documentos
+from app.modules.borrado import donde_se_usa as donde_mod
 from app.modules.borrado import libros as libros_mod
 from app.modules.carta.models import Categoria, Modificador, Producto
 from app.modules.clientes.models import Cliente
@@ -175,7 +176,25 @@ def impacto(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID) -> dict:
     tipo = _tipo(nombre)
     obj = _registro(db, ctx, tipo, id_)
     lista = usos(db, tipo, id_)
-    return {"nombre": obj.nombre, "usos": lista, "en_uso": bool(lista)}
+    return {
+        "nombre": obj.nombre,
+        "usos": _usos_por_documento(db, ctx, nombre, obj.id, lista),
+        "en_uso": bool(lista),
+    }
+
+
+def _usos_por_documento(
+    db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, lista: list[dict]
+) -> list[dict]:
+    """Para el aviso: documentos (como «Ver dónde se usa») en vez de líneas, más lo que no es
+    documento. Así el número del aviso y el de la lista coinciden."""
+    if nombre not in donde_mod.REGLAS_USO:
+        return lista
+    grupos = donde_mod.grupos(db, ctx.sede_id, nombre, id_, "directo")
+    por_documento = [
+        {"etiqueta": donde_mod.ETIQUETAS[g], "cantidad": len(ids)} for g, ids in grupos.items()
+    ] + [u for u in lista if u["etiqueta"] in donde_mod.SIN_LISTA]
+    return sorted(por_documento, key=lambda u: -u["cantidad"]) or lista
 
 
 def _con_todo(nombre: str) -> None:
@@ -194,6 +213,53 @@ def impacto_todo(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID) -> dic
     _con_todo(nombre)
     conjunto = documentos.reunir(db, ctx.sede_id, nombre, obj.id)
     return {"nombre": obj.nombre} | documentos.resumen(db, conjunto, nombre, obj.id)
+
+
+def _grupos_de(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str):
+    tipo = _tipo(nombre)
+    obj = _registro(db, ctx, tipo, id_)
+    if modo == "todo":
+        _con_todo(nombre)
+    return tipo, obj, donde_mod.grupos(db, ctx.sede_id, nombre, obj.id, modo)
+
+
+def donde_se_usa(db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str) -> dict:
+    """Los documentos donde se usa, por grupo (la primera página de cada uno) y los conteos de lo
+    que no es documento."""
+    tipo, obj, grupos = _grupos_de(db, ctx, nombre, id_, modo)
+    if modo == "todo":
+        conteos = []
+    elif nombre in donde_mod.REGLAS_USO:
+        conteos = [u for u in usos(db, tipo, obj.id) if u["etiqueta"] in donde_mod.SIN_LISTA]
+    else:
+        conteos = usos(db, tipo, obj.id)
+    return {
+        "nombre": obj.nombre,
+        "grupos": [
+            {
+                "grupo": g,
+                "etiqueta": donde_mod.ETIQUETAS[g],
+                "cantidad": len(ids),
+                "filas": donde_mod.pagina(db, g, ids, 1),
+            }
+            for g, ids in grupos.items()
+        ],
+        "conteos": conteos,
+    }
+
+
+def donde_se_usa_grupo(
+    db: Session, ctx: Contexto, nombre: str, id_: uuid.UUID, modo: str, grupo: str, page: int
+) -> dict:
+    _, _, grupos = _grupos_de(db, ctx, nombre, id_, modo)
+    if grupo not in donde_mod.GRUPOS:
+        raise ErrorNegocio("GRUPO_DESCONOCIDO", "Ese grupo no existe.", status=404)
+    ids = grupos.get(grupo, set())
+    return {
+        "filas": donde_mod.pagina(db, grupo, ids, page) if ids else [],
+        "cantidad": len(ids),
+        "page": page,
+    }
 
 
 def _marca(db: Session, valor: str) -> None:

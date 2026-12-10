@@ -12,7 +12,7 @@ import { api } from '../../lib/api'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
 import type { Adicion, CambioPrecio, Categoria, Producto, TipoProducto } from '../../lib/tipos'
-import { useGuardar, useSeleccion } from '../configuracion/acciones'
+import { useGuardar, useSeleccionDeEnlace } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { leerCantidad } from '../inventario/comun'
 import { IconoCategoria } from './comun'
@@ -36,7 +36,7 @@ export function Productos() {
     queryKey: ['productos', 'todos'],
     queryFn: () => api<Producto[]>('/productos?incluir_inactivos=true'),
   })
-  const { sel, version, elegir, fijar } = useSeleccion()
+  const { sel, version, elegir, fijar } = useSeleccionDeEnlace('producto')
   const nombresCategoria = new Map((categorias.data ?? []).map((c) => [c.id, c]))
   const todos = productos.data ?? []
   const estado = useVistaLista('productos', { filtros: { estado: 'activos', disponibilidad: 'cualquiera' } })

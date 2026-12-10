@@ -4,10 +4,12 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSesion } from '../auth/contexto'
 import { api, ErrorApi } from '../lib/api'
+import { diaMes, SINGULAR } from '../lib/documentos'
 import { pesos } from '../lib/formato'
+import { DondeSeUsa } from './DondeSeUsa'
 import { Dialogo } from './Dialogo'
 import { Aviso } from './formulario'
 import { Boton, Campo } from './ui'
@@ -29,23 +31,6 @@ interface ImpactoTodo {
   documentos: { tipo: string; etiqueta: string; cantidad: number; ejemplos: { numero: string | null; descripcion: string | null; fecha: string; total: number }[] }[]
   cierres: { caja_sesion_id: string; fecha: string; abierta: boolean; cambio: number; metodos?: { metodo: string; cambio: number }[] }[]
   existencias: boolean
-}
-
-/** Singular de cada tipo de documento, para «Venta 1042 · 3/12 · $45.000» y «1 encargo». */
-const SINGULAR: Record<string, string> = {
-  ventas: 'venta',
-  pedidos: 'pedido',
-  encargos: 'encargo',
-  compras: 'compra',
-  producciones: 'producción',
-  gastos: 'gasto',
-  compuestos: 'gasto compuesto',
-}
-
-/** `2026-12-03` -> `3/12` */
-const diaMes = (iso: string) => {
-  const [, mes, dia] = iso.split('-')
-  return `${Number(dia)}/${Number(mes)}`
 }
 
 const resumen = (docs: ImpactoTodo['documentos']) => {
@@ -120,6 +105,13 @@ function DialogoBorrar({
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string>()
   const [paso, setPaso] = useState<'aviso' | 'todo'>('aviso')
+  // «Ver dónde se usa» reemplaza el contenido del paso en que se abrió; al volver, el foco regresa a su botón.
+  const [usos, setUsos] = useState(false)
+  const [volverFoco, setVolverFoco] = useState(false)
+  const botonUsos = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!usos && volverFoco) botonUsos.current?.focus()
+  }, [usos, volverFoco])
   const [escrito, setEscrito] = useState('')
   const impacto = useQuery({
     queryKey: ['borrado', tipo, id],
@@ -173,6 +165,30 @@ function DialogoBorrar({
   const cerrar = () => {
     if (!ocupado) alCerrar()
   }
+  const verUsos = (
+    <Boton ref={botonUsos} variante="secundario" disabled={ocupado} onClick={() => {
+        setVolverFoco(false)
+        setUsos(true)
+      }}>
+      Ver dónde se usa
+    </Boton>
+  )
+  if (usos) {
+    return (
+      <Dialogo abierto alCerrar={cerrar} rotulo="Dónde se usa" titulo={nombre}>
+        <DondeSeUsa
+          tipo={tipo}
+          id={id}
+          modo={paso === 'todo' ? 'todo' : 'directo'}
+          alVolver={() => {
+            setUsos(false)
+            setVolverFoco(true)
+          }}
+          alAbrir={alCerrar}
+        />
+      </Dialogo>
+    )
+  }
   if (paso === 'todo') {
     return (
       <Dialogo abierto alCerrar={cerrar} rotulo="Borrar" titulo={nombre}>
@@ -218,7 +234,7 @@ function DialogoBorrar({
               etiqueta={`Escribe «${t.nombre}» para confirmar`}
               value={escrito}
               autoComplete="off"
-              autoFocus
+              autoFocus={!volverFoco}
               onChange={(e) => {
                 setEscrito(e.target.value)
                 setError(undefined)
@@ -239,6 +255,7 @@ function DialogoBorrar({
               >
                 Volver
               </Boton>
+              {t.documentos.length > 0 && verUsos}
             </div>
           </div>
         )}
@@ -289,10 +306,18 @@ function DialogoBorrar({
               Borrar y mantener el historial
             </Boton>
             {conTodo && (
-              <Boton variante="peligro" disabled={ocupado} onClick={() => setPaso('todo')}>
+              <Boton
+                variante="peligro"
+                disabled={ocupado}
+                onClick={() => {
+                  setVolverFoco(false)
+                  setPaso('todo')
+                }}
+              >
                 Borrar con todo su historial
               </Boton>
             )}
+            {verUsos}
             <Boton variante="secundario" onClick={cerrar}>
               Cancelar
             </Boton>

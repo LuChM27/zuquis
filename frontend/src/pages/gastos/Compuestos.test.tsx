@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
 import { ProveedorAvisos } from '../../components/avisos'
 import { Compuestos } from './Compuestos'
+import { Gastos } from './Gastos'
 import { PorPagar } from '../porpagar/PorPagar'
 
 const SEDE = { id: 's1', nombre: 'Punto', direccion: null, telefono: null, activa: true }
@@ -37,7 +38,7 @@ const RESPUESTAS: Record<string, unknown> = {
 }
 const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = []
 
-function montar(elemento: React.ReactNode, permisos = ['gastos.crear', 'gastos.anular']) {
+function montar(elemento: React.ReactNode, permisos = ['gastos.crear', 'gastos.anular'], ruta = '/gastos') {
   llamadas.length = 0
   const sesion: Sesion = {
     estado: { tipo: 'autenticado', yo: { usuario: { id: 'u1', nombre: 'Ana', email: 'a@z.local' }, sede: SEDE, sedes: [SEDE], roles: ['x'], permisos } },
@@ -54,7 +55,7 @@ function montar(elemento: React.ReactNode, permisos = ['gastos.crear', 'gastos.a
       return new Response(JSON.stringify(RESPUESTAS[`${metodo} ${url}`] ?? RESPUESTAS[url] ?? {}), { status: metodo === 'POST' ? 201 : 200 })
     }),
   )
-  const router = createMemoryRouter([{ path: '/gastos', element: elemento }], { initialEntries: ['/gastos'] })
+  const router = createMemoryRouter([{ path: '/gastos', element: elemento }], { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ContextoSesion.Provider value={sesion}>
@@ -64,6 +65,7 @@ function montar(elemento: React.ReactNode, permisos = ['gastos.crear', 'gastos.a
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -138,4 +140,20 @@ describe('Gastos compuestos', () => {
     await screen.findByText(/No hay gastos compuestos/)
     expect(screen.queryByRole('button', { name: 'Nuevo gasto compuesto' })).not.toBeInTheDocument()
   })
+})
+
+describe('Gastos compuestos desde un enlace', () => {
+  it('abre el compuesto de la dirección', async () => {
+    montar(<Gastos />, ['gastos.crear', 'gastos.anular'], '/gastos?seccion=compuestos&compuesto=c1')
+    const dialogo = await screen.findByRole('dialog')
+    expect(await within(dialogo).findAllByText(/Arriendo diciembre/)).not.toHaveLength(0)
+  })
+})
+
+it('abrir y cerrar un compuesto no agrega pasos al historial', async () => {
+  const router = montar(<Gastos />, ['gastos.crear', 'gastos.anular'], '/gastos?seccion=compuestos&compuesto=c1')
+  const dialogo = await screen.findByRole('dialog')
+  await userEvent.click(within(dialogo).getAllByRole('button', { name: /Cerrar/ })[0])
+  await waitFor(() => expect(router.state.location.search).toBe('?seccion=compuestos'))
+  expect(router.state.historyAction).toBe('REPLACE')
 })

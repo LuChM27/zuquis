@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Buscador } from '../../components/Buscador'
 import { CampoDinero } from '../../components/CampoDinero'
@@ -25,7 +26,16 @@ function primeroYUltimoDelMes(): [string, string] {
 export function Compuestos() {
   const { puede } = useSesion()
   const [nuevo, setNuevo] = useState(false)
-  const [abierto, setAbierto] = useState<string | null>(null)
+  // El abierto va en la dirección (?compuesto=): así un enlace lo abre.
+  const [params, setParams] = useSearchParams()
+  const abierto = params.get('compuesto')
+  const setAbierto = (id: string | null) =>
+    setParams((p) => {
+      const siguiente = new URLSearchParams(p)
+      if (id) siguiente.set('compuesto', id)
+      else siguiente.delete('compuesto')
+      return siguiente
+    }, { replace: true })
   const lista = useQuery({
     queryKey: ['gastos-compuestos', 'vigentes'],
     queryFn: () => api<GastoCompuesto[]>('/gastos-compuestos?estado=vigente'),

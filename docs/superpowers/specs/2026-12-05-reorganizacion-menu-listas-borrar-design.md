@@ -242,7 +242,12 @@ Hecha (servidor, pantalla y prueba de extremo a extremo). Decisiones que el dise
 - Un método de pago se lleva lo que se pagó con él.
 - En un cierre ya cerrado baja lo esperado y se recalcula la diferencia; lo contado no cambia.
 - Un faltante regularizado por algo que se borró vuelve a abrirse.
-- Pendiente: el botón «Ver dónde se usa» (punto 3 del aviso).
+
+### Hecho en la Entrega 3c (10/12/2026): «Ver dónde se usa»
+
+El botón del punto 3 del aviso, en los dos avisos con historia: lista agrupada por documento,
+de 20 en 20, y cada fila abre su documento. Diseño en
+`2026-12-10-ver-donde-se-usa-design.md`.
 
 ---
 

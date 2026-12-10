@@ -84,6 +84,15 @@ def listar_gastos(
     return Pagina(items=items, total=total, page=params.page, size=params.size)
 
 
+@router.get("/gastos/{gasto_id}", response_model=GastoSalida)
+def obtener_gasto(
+    gasto_id: uuid.UUID,
+    ctx: Contexto = Depends(lector),
+    db: Session = Depends(obtener_db),
+):
+    return service.salida(db, service.obtener(db, ctx, gasto_id))
+
+
 @router.post("/gastos", response_model=GastoSalida, status_code=201)
 def crear_gasto(
     datos: GastoCrear,

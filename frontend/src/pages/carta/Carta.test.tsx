@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
@@ -47,7 +47,11 @@ const COSTO: CostoReceta = {
 }
 const RESPUESTAS: Record<string, unknown> = {
   '/api/v1/categorias': [{ id: 'c1', nombre: 'Salado', orden: 2, icono: 'sandwich', activa: true }],
-  '/api/v1/productos?incluir_inactivos=true': [PASTEL],
+  '/api/v1/productos?incluir_inactivos=true': [PASTEL, { ...PASTEL, id: 'p2', nombre: 'Croissant' }],
+  '/api/v1/modificadores?incluir_inactivos=true': [
+    { id: 'a1', nombre: 'Bola de helado', precio: 5000, activo: true, tiene_receta: false },
+    { id: 'a2', nombre: 'Queso extra', precio: 2000, activo: true, tiene_receta: false },
+  ],
   '/api/v1/modificadores': [],
   '/api/v1/insumos': [{ id: 'i1', nombre: 'Harina', unidad_base: 'g', stock_minimo: '0', dias_alerta_vencimiento: null, activo: true, presentaciones: [] }],
   '/api/v1/productos/p1/receta': RECETA,
@@ -68,7 +72,7 @@ const RESPUESTAS: Record<string, unknown> = {
 
 let peticiones: { url: string; init?: RequestInit }[] = []
 
-function montar(permisos: string[]) {
+function montar(permisos: string[], ruta = '/carta') {
   peticiones = []
   vi.stubGlobal(
     'fetch',
@@ -85,7 +89,7 @@ function montar(permisos: string[]) {
     adoptar: async () => {},
     puede: (p) => permisos.includes(p),
   }
-  const router = createMemoryRouter([{ path: '/carta', element: <Carta /> }], { initialEntries: ['/carta'] })
+  const router = createMemoryRouter([{ path: '/carta', element: <Carta /> }], { initialEntries: [ruta] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextoSesion.Provider value={sesion}>
@@ -93,6 +97,7 @@ function montar(permisos: string[]) {
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -151,4 +156,25 @@ describe('Carta', () => {
     await userEvent.type(campo, 'har')
     expect(screen.getByRole('option', { name: /Harina/ })).toBeInTheDocument()
   })
+})
+
+describe('Carta desde un enlace', () => {
+  it('abre el producto de la dirección', async () => {
+    montar(['carta.editar', 'recetas.editar'], '/carta?seccion=productos&producto=p2')
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Croissant')
+  })
+
+  it('abre la adición de la dirección', async () => {
+    montar(['carta.editar', 'recetas.editar'], '/carta?seccion=adiciones&adicion=a2')
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Queso extra')
+  })
+})
+
+it('seguir otra vez el mismo enlace vuelve a elegir el producto', async () => {
+  const router = montar(['carta.editar', 'recetas.editar'], '/carta?seccion=productos&producto=p2')
+  expect(await screen.findByLabelText('Nombre')).toHaveValue('Croissant')
+  await userEvent.click(screen.getByRole('row', { name: /Pastel de pollo/ }))
+  expect(await screen.findByLabelText('Nombre')).toHaveValue('Pastel de pollo')
+  await act(() => router.navigate('/carta?seccion=productos&producto=p2'))
+  await waitFor(() => expect(screen.getByLabelText('Nombre')).toHaveValue('Croissant'))
 })

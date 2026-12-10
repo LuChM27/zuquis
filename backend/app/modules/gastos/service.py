@@ -172,6 +172,13 @@ def crear(
     return gasto
 
 
+def obtener(db: Session, ctx: Contexto, gasto_id: uuid.UUID) -> Gasto:
+    gasto = db.get(Gasto, gasto_id)
+    if gasto is None or gasto.sede_id != ctx.sede_id:
+        raise NoEncontrado("el gasto", gasto_id)
+    return gasto
+
+
 def anular(db: Session, ctx: Contexto, gasto_id: uuid.UUID, motivo: str) -> Gasto:
     gasto = db.get(Gasto, gasto_id, with_for_update=True)
     if gasto is None or gasto.sede_id != ctx.sede_id:

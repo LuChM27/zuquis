@@ -97,3 +97,47 @@ test('borrar: un producto vendido y ya cerrado se va con su venta y el cierre ba
   const despues = await llamar(`/caja/sesiones/${cierre.id}`, undefined, 'get')
   expect(efectivo(despues.arqueos)).toBe(100000)
 })
+
+test('borrar: ver dónde se usa lleva a la venta', async ({ page, request }) => {
+  const login = await request.post(`${API}/auth/login`, { data: { email: ADMIN.email, password: ADMIN.clave } })
+  expect(login.ok(), 'el administrador de prueba debe existir (ver e2e/README.md)').toBeTruthy()
+  const auth = { Authorization: `Bearer ${(await login.json()).access_token}` }
+  const llamar = async (ruta: string, data?: unknown, metodo: 'post' | 'put' | 'get' = 'post') => {
+    const r = await request[metodo](`${API}${ruta}`, { headers: auth, data })
+    expect(r.ok(), `${ruta}: ${await r.text()}`).toBeTruthy()
+    return r.json()
+  }
+
+  // Un producto propio de la prueba, vendido una vez por la API.
+  const marca = Date.now()
+  const leche = await llamar('/insumos', { nombre: `Leche dónde E2E ${marca}`, unidad_base: 'ml' })
+  await llamar('/compras', { estado_pago: 'por_pagar', items: [{ insumo_id: leche.id, cantidad: '5000', costo_total: 15000 }] })
+  const categoria = await llamar('/categorias', { nombre: `Bebidas dónde E2E ${marca}` })
+  const producto = await llamar('/productos', { categoria_id: categoria.id, nombre: `Soda dónde E2E ${marca}`, tipo: 'preparado', precio: 12000 })
+  await llamar(`/productos/${producto.id}/receta`, { rendimiento: '1', items: [{ insumo_id: leche.id, cantidad: '200' }] }, 'put')
+  const caja = await llamar('/caja/actual', undefined, 'get')
+  if (!caja.abierta) await llamar('/caja/abrir', { base_inicial: 100000 })
+  const metodos: { id: string; es_efectivo: boolean }[] = await llamar('/metodos-pago', undefined, 'get')
+  const efectivo = metodos.find((m) => m.es_efectivo)!
+  const r = await request.post(`${API}/ventas`, {
+    headers: { ...auth, 'Idempotency-Key': crypto.randomUUID() },
+    data: { tipo_servicio: 'local', items: [{ producto_id: producto.id, cantidad: '1' }], pagos: [{ metodo_pago_id: efectivo.id, monto: 12000 }] },
+  })
+  expect(r.ok(), `/ventas: ${await r.text()}`).toBeTruthy()
+  const vendida = await r.json()
+
+  // El aviso de borrar muestra la venta y su enlace abre el detalle en Ventas.
+  await ingresar(page)
+  await page.goto('/carta')
+  await page.getByRole('row').filter({ hasText: producto.nombre }).click()
+  const detalle = page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: producto.nombre }) })
+  await detalle.getByRole('button', { name: 'Borrar', exact: true }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('button', { name: 'Ver dónde se usa' }).click()
+  await expect(dialogo.getByRole('heading', { name: 'Ventas (1)' })).toBeVisible()
+  await dialogo.getByRole('link', { name: new RegExp(`^Venta ${vendida.numero} ·`) }).click()
+
+  await expect(page).toHaveURL(/\/ventas/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText(producto.nombre).first()).toBeVisible()
+})

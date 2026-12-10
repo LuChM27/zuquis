@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import userEvent from '@testing-library/user-event'
 import { ContextoSesion, type Sesion } from '../auth/contexto'
 import { ProveedorAvisos } from './avisos'
@@ -346,5 +347,175 @@ describe('Borrar con todo su historial', () => {
     })
     await abrirPaso()
     expect(await screen.findByText('El cierre del 3/12 cambia en $0 (Efectivo −$45.000, Nequi $45.000)')).toBeInTheDocument()
+  })
+})
+
+describe('Ver dónde se usa', () => {
+  const USO = { nombre: 'Croissant', usos: [{ etiqueta: 'ventas', cantidad: 25 }, { etiqueta: 'lotes', cantidad: 2 }], en_uso: true }
+  const fila = (n: number) => ({ id: `v${n}`, numero: String(n), descripcion: null, fecha: '2026-12-08', total: 18500, dia: null, venta_numero: null, abierto: null, de: null })
+  const DONDE = {
+    nombre: 'Croissant',
+    grupos: [
+      { grupo: 'ventas', etiqueta: 'ventas', cantidad: 25, filas: Array.from({ length: 20 }, (_, i) => fila(1240 - i)) },
+      { grupo: 'productos', etiqueta: 'productos', cantidad: 1, filas: [{ ...fila(0), id: 'p9', numero: null, fecha: null, total: null, descripcion: 'Combo desayuno' }] },
+    ],
+    conteos: [{ etiqueta: 'lotes', cantidad: 2 }],
+  }
+  const TODO = { nombre: 'Croissant', documentos: [{ tipo: 'ventas', etiqueta: 'ventas', cantidad: 25, ejemplos: [] }], cierres: [], existencias: false }
+  let paginaDos: Response
+
+  function montarUsos() {
+    llamadas = []
+    paginaDos = new Response(JSON.stringify({ filas: Array.from({ length: 5 }, (_, i) => fila(1220 - i)), cantidad: 25, page: 2 }), { status: 200 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        llamadas.push({ url, metodo: init?.method ?? 'GET' })
+        if (url.includes('/donde-se-usa/ventas')) return paginaDos
+        if (url.includes('/donde-se-usa')) return new Response(JSON.stringify(DONDE), { status: 200 })
+        if (url.endsWith('/impacto-todo')) return new Response(JSON.stringify(TODO), { status: 200 })
+        if (url.endsWith('/impacto')) return new Response(JSON.stringify(USO), { status: 200 })
+        return new Response(null, { status: 204 })
+      }),
+    )
+    const SES: Sesion = {
+      estado: { tipo: 'autenticado', yo: { usuario: { id: 'u1', nombre: 'Ana', email: 'a@z.local' }, sede: SEDE, sedes: [SEDE], roles: [], permisos: ['registros.borrar'] } },
+      iniciar: async () => {},
+      cerrar: async () => {},
+      adoptar: async () => {},
+      puede: () => true,
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/carta',
+          element: (
+            <ProveedorAvisos>
+              <BotonBorrar tipo="productos" id="p1" nombre="Croissant" />
+            </ProveedorAvisos>
+          ),
+        },
+        { path: '/ventas', element: <p>Pantalla de ventas</p> },
+      ],
+      { initialEntries: ['/carta'] },
+    )
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ContextoSesion.Provider value={SES}>
+          <RouterProvider router={router} />
+        </ContextoSesion.Provider>
+      </QueryClientProvider>,
+    )
+    return router
+  }
+
+  async function abrirUsos() {
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver dónde se usa' }))
+  }
+
+  it('muestra dónde se usa agrupado por documento, con enlaces', async () => {
+    montarUsos()
+    await abrirUsos()
+    expect(await screen.findByRole('heading', { name: 'Ventas (25)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Venta 1240 · 8/12 · $18.500' })).toHaveAttribute('href', '/ventas?numero=1240')
+    expect(screen.getByRole('link', { name: 'Combo desayuno' })).toHaveAttribute('href', '/carta?seccion=productos&producto=p9')
+    expect(llamadas.some((l) => l.url.endsWith('/borrado/productos/p1/donde-se-usa?modo=directo'))).toBe(true)
+  })
+
+  it('muestra los conteos sin lista', async () => {
+    montarUsos()
+    await abrirUsos()
+    expect(await screen.findByText('También: 2 lotes')).toBeInTheDocument()
+  })
+
+  it('ver más agrega la página siguiente', async () => {
+    montarUsos()
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver más (20 de 25)' }))
+    expect(await screen.findByRole('link', { name: /Venta 1216/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /^Venta / })).toHaveLength(25)
+    expect(screen.queryByRole('button', { name: /Ver más/ })).not.toBeInTheDocument()
+    expect(llamadas.some((l) => l.url.endsWith('/donde-se-usa/ventas?modo=directo&page=2'))).toBe(true)
+  })
+
+  it('ver más con 404 dice que ya no existe', async () => {
+    montarUsos()
+    paginaDos = new Response(JSON.stringify({ codigo: 'NO_EXISTE', mensaje: 'Ya no existe' }), { status: 404 })
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver más (20 de 25)' }))
+    expect(await screen.findByText('Este registro ya no existe.')).toBeInTheDocument()
+  })
+
+  it('volver al aviso regresa con el foco en el botón', async () => {
+    montarUsos()
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver al aviso' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ver dónde se usa' })).toHaveFocus())
+  })
+
+  it('desde borrar con todo pide modo=todo y conserva lo escrito', async () => {
+    montarUsos()
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Borrar con todo su historial' }))
+    await userEvent.type(await screen.findByLabelText('Escribe «Croissant» para confirmar'), 'Crois')
+    await userEvent.click(screen.getByRole('button', { name: 'Ver dónde se usa' }))
+    await screen.findByRole('heading', { name: 'Ventas (25)' })
+    expect(llamadas.some((l) => l.url.endsWith('/donde-se-usa?modo=todo'))).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Volver al aviso' }))
+    expect(await screen.findByLabelText('Escribe «Croissant» para confirmar')).toHaveValue('Crois')
+  })
+
+  it('abrir un enlace cierra el diálogo y lleva al documento', async () => {
+    const router = montarUsos()
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('link', { name: 'Venta 1240 · 8/12 · $18.500' }))
+    expect(await screen.findByText('Pantalla de ventas')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?numero=1240')
+  })
+
+  it('abrir un enlace a la misma pantalla cierra el diálogo', async () => {
+    const router = montarUsos()
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('link', { name: 'Combo desayuno' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ventas (25)' })).not.toBeInTheDocument())
+    expect(router.state.location.search).toBe('?seccion=productos&producto=p9')
+  })
+
+  it('ctrl+clic abre en otra pestaña sin cerrar el diálogo', async () => {
+    montarUsos()
+    await abrirUsos()
+    const enlace = await screen.findByRole('link', { name: 'Venta 1240 · 8/12 · $18.500' })
+    enlace.addEventListener('click', (e) => e.preventDefault())
+    const usuario = userEvent.setup()
+    await usuario.keyboard('{Control>}')
+    await usuario.click(enlace)
+    await usuario.keyboard('{/Control}')
+    expect(screen.getByRole('heading', { name: 'Ventas (25)' })).toBeInTheDocument()
+  })
+
+  it('ver más no repite una fila que ya estaba', async () => {
+    montarUsos()
+    paginaDos = new Response(JSON.stringify({ filas: [fila(1221), ...Array.from({ length: 4 }, (_, i) => fila(1220 - i))], cantidad: 25, page: 2 }), { status: 200 })
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver más (20 de 25)' }))
+    await screen.findByRole('link', { name: /Venta 1217/ })
+    expect(screen.getAllByRole('link', { name: /^Venta 1221 / })).toHaveLength(1)
+  })
+
+  it('un error al cargar ofrece reintentar', async () => {
+    montarUsos()
+    let veces = 0
+    const fetchBase = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes('/donde-se-usa') && veces++ === 0) return new Response(JSON.stringify({ codigo: 'X', mensaje: 'falló' }), { status: 500 })
+        return fetchBase(url, init)
+      }),
+    )
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'Ventas (25)' })).toBeInTheDocument()
   })
 })

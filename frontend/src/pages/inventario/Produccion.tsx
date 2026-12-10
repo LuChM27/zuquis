@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { Dialogo } from '../../components/Dialogo'
 import { Buscador } from '../../components/Buscador'
@@ -21,7 +22,15 @@ const TAMANO = 50
 
 /** Registrar producción con vista previa (RF-29) e historial con anulación. */
 export function Produccion() {
-  const [elegida, setElegida] = useState<string>()
+  // La elegida va en la dirección (?produccion=): así un enlace la abre.
+  const [params, setParams] = useSearchParams()
+  const elegida = params.get('produccion') ?? undefined
+  const setElegida = (id: string) =>
+    setParams((p) => {
+      const siguiente = new URLSearchParams(p)
+      siguiente.set('produccion', id)
+      return siguiente
+    }, { replace: true })
   return (
     <div className="flex flex-col gap-4">
       <NuevaProduccion alRegistrar={(p) => setElegida(p.id)} />
@@ -196,7 +205,15 @@ function Historial({ elegida, alElegir }: { elegida?: string; alElegir: (id: str
     placeholderData: keepPreviousData,
   })
   const lista = producciones.data?.items ?? []
-  const actual = seleccionVisible(lista, elegida)
+  const enLista = elegida ? lista.find((p) => p.id === elegida) : undefined
+  // Un enlace puede pedir una producción que no está en la página visible: se trae aparte.
+  const suelta = useQuery({
+    queryKey: ['producciones', 'detalle', elegida],
+    queryFn: () => api<TProduccion>(`/producciones/${elegida}`),
+    enabled: !!elegida && producciones.isSuccess && !enLista,
+    retry: false,
+  })
+  const actual = enLista ?? (suelta.data?.id === elegida ? suelta.data : undefined) ?? seleccionVisible(lista, suelta.isError ? undefined : elegida)
   usePaginaValida(vista, producciones.data?.total, TAMANO)
   const paginas = Math.max(1, Math.ceil((producciones.data?.total ?? 0) / TAMANO))
   return (
