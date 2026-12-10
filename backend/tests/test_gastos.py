@@ -1,5 +1,7 @@
 """Gastos y categorías de gasto con PUC (#34, RF-21, RF-22, RF-23)."""
 
+import uuid
+
 import pytest
 
 from tests.fixtures_ventas import API, esperado
@@ -103,3 +105,17 @@ def test_listar_gastos_por_fuente(cliente, admin, categorias, metodos, caja_abie
     r = cliente.get(f"{API}/gastos", headers=admin, params={"fuente": "caja"})
     assert [g["monto"] for g in r.json()["items"]] == [8000]
     assert r.json()["items"][0]["categoria"] == "Papelería"
+
+
+def test_obtener_gasto_por_id(cliente, admin, categorias, metodos, caja_abierta):
+    creado = gasto(cliente, admin, categorias["Papelería"], metodos["Efectivo"], 8000).json()
+    r = cliente.get(f"{API}/gastos/{creado['id']}", headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["id"] == creado["id"]
+    assert r.json()["descripcion"] == "Recibo de energía"
+    assert r.json()["categoria"] == "Papelería"
+
+
+def test_obtener_gasto_inexistente_404(cliente, admin):
+    r = cliente.get(f"{API}/gastos/{uuid.uuid4()}", headers=admin)
+    assert r.status_code == 404
