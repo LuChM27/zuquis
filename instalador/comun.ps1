@@ -15,10 +15,19 @@ function Enviar-Entrada {
     param([string]$Exe, [string[]]$Argumentos, [string]$Entrada)
     # 5.1 manda el pipe a los programas en ASCII (la ñ llega como ?) y solo mira el
     # $OutputEncoding global: uno local se ignora. Se cambia mientras dura y se devuelve.
+    # Con la consola en UTF-8 (página 65001, p. ej. «UTF-8 para todo el mundo» activado), 5.1
+    # además antepone el BOM de [Console]::InputEncoding: también se cambia a UTF-8 sin BOM.
+    # Sin consola (servicio) cambiarlo puede fallar; ahí no hay BOM que quitar.
+    $sinBom = New-Object Text.UTF8Encoding $false
     $antes = $global:OutputEncoding
-    $global:OutputEncoding = New-Object Text.UTF8Encoding $false
+    $antesConsola = $null
+    try { $antesConsola = [Console]::InputEncoding; [Console]::InputEncoding = $sinBom } catch { $antesConsola = $null }
+    $global:OutputEncoding = $sinBom
     $ErrorActionPreference = 'Continue'
-    try { $Entrada | & $Exe @Argumentos } finally { $global:OutputEncoding = $antes }
+    try { $Entrada | & $Exe @Argumentos } finally {
+        $global:OutputEncoding = $antes
+        if ($antesConsola) { try { [Console]::InputEncoding = $antesConsola } catch { } }
+    }
 }
 
 function Terminar-Procesos {
