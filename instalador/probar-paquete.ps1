@@ -20,6 +20,14 @@ $api = $null
 
 try {
     New-Item -ItemType Directory $tmp | Out-Null
+    Write-Host '== Visual C++ junto a PostgreSQL'
+    # Aquí arrancaría igual con el de System32; un Windows limpio no lo tiene. Toda DLL de Visual C++
+    # que pida un programa de pgsql\bin tiene que venir en pgsql\bin.
+    $faltan = Get-ChildItem $pg -Include *.exe, *.dll -Recurse | ForEach-Object {
+        $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName))
+        [regex]::Matches($texto, '(?i)\b(vcruntime140(_1)?|msvcp140(_\w+)?|concrt140)\.dll') | ForEach-Object { $_.Value.ToLower() }
+    } | Sort-Object -Unique | Where-Object { -not (Test-Path (Join-Path $pg $_)) }
+    if ($faltan) { throw "pgsql\bin pide y no trae: $($faltan -join ', ')" }
     $clave = Nueva-Clave 24
     $pwfile = Join-Path $tmp 'pw.txt'
     [IO.File]::WriteAllText($pwfile, $clave)
