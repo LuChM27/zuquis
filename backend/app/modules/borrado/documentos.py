@@ -274,6 +274,9 @@ ETIQUETAS_DOC = {
 
 _CON_NUMERO = {"ventas", "pedidos", "encargos", "compras"}
 
+# La tabla de cada tipo de documento cuando no se llama igual.
+TABLAS_DOC = {"compuestos": "gastos_compuestos"}
+
 
 def _consulta_ejemplos(tipo: str, ids):
     """(numero, descripcion, fecha, total) de cada documento."""

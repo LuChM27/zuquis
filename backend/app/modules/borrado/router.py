@@ -34,6 +34,32 @@ def ver_impacto_todo(
     return service.impacto_todo(db, ctx, tipo, registro_id)
 
 
+@router.get("/borrado/{tipo}/{registro_id}/donde-se-usa")
+def ver_donde_se_usa(
+    tipo: str,
+    registro_id: uuid.UUID,
+    modo: Literal["directo", "todo"] = Query("directo"),
+    ctx: Contexto = Depends(borrador),
+    db: Session = Depends(obtener_db),
+) -> dict:
+    """Los documentos donde se usa, agrupados (los primeros de cada grupo), y los conteos."""
+    return service.donde_se_usa(db, ctx, tipo, registro_id, modo)
+
+
+@router.get("/borrado/{tipo}/{registro_id}/donde-se-usa/{grupo}")
+def ver_donde_se_usa_grupo(
+    tipo: str,
+    registro_id: uuid.UUID,
+    grupo: str,
+    modo: Literal["directo", "todo"] = Query("directo"),
+    page: int = Query(1, ge=1),
+    ctx: Contexto = Depends(borrador),
+    db: Session = Depends(obtener_db),
+) -> dict:
+    """Otra página de un grupo de «dónde se usa»."""
+    return service.donde_se_usa_grupo(db, ctx, tipo, registro_id, modo, grupo, page)
+
+
 @router.delete("/borrado/{tipo}/{registro_id}", status_code=204)
 def borrar(
     tipo: str,
