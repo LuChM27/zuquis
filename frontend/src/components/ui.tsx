@@ -12,7 +12,7 @@ export function Boton({
   variante = 'primario',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variante?: Variante }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variante?: Variante; ref?: React.Ref<HTMLButtonElement> }) {
   return (
     <button
       type="button"
