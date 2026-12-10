@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { ErrorApi } from '../../lib/api'
 
 /** Selección de la lista: un id, "nuevo" o nada. */
@@ -35,11 +35,13 @@ export function useSeleccion(inicial: Seleccion = null) {
  */
 export function useSeleccionDeEnlace(param: string) {
   const [params] = useSearchParams()
+  const { key } = useLocation()
   const pedido = params.get(param)
   const seleccion = useSeleccion(pedido)
-  const [visto, setVisto] = useState(pedido)
-  if (pedido !== visto) {
-    setVisto(pedido)
+  // Cada navegación trae otra `key`: seguir otra vez el mismo enlace vuelve a elegir el registro.
+  const [visto, setVisto] = useState(key)
+  if (key !== visto) {
+    setVisto(key)
     if (pedido) seleccion.elegir(pedido)
   }
   return seleccion

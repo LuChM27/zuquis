@@ -312,3 +312,15 @@ def test_el_aviso_cuenta_documentos_como_la_lista(cliente, admin, carta, metodos
     usos_aviso = {u["etiqueta"]: u["cantidad"] for u in r.json()["usos"]}
     assert usos_aviso["ventas"] == 1
     assert r.json()["en_uso"] is True
+
+
+def test_pedido_cancelado_no_se_lista(cliente, admin, carta, caja_abierta):
+    item = [{"producto_id": carta["pastel"]["id"], "cantidad": "1"}]
+    p = tomar(cliente, admin, item).json()
+    r = cliente.post(
+        f"{API}/pedidos/{p['id']}/cancelar",
+        headers=admin,
+        json={"motivo": "Se fueron sin pedir", "destino": "inventario"},
+    )
+    assert r.status_code == 200, r.text
+    assert "pedidos" not in claves(usos(cliente, admin, "productos", carta["pastel"]["id"]))

@@ -30,7 +30,7 @@ export function Produccion() {
       const siguiente = new URLSearchParams(p)
       siguiente.set('produccion', id)
       return siguiente
-    })
+    }, { replace: true })
   return (
     <div className="flex flex-col gap-4">
       <NuevaProduccion alRegistrar={(p) => setElegida(p.id)} />

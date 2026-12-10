@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
@@ -97,6 +97,7 @@ function montar(permisos: string[], ruta = '/carta') {
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -167,4 +168,13 @@ describe('Carta desde un enlace', () => {
     montar(['carta.editar', 'recetas.editar'], '/carta?seccion=adiciones&adicion=a2')
     expect(await screen.findByLabelText('Nombre')).toHaveValue('Queso extra')
   })
+})
+
+it('seguir otra vez el mismo enlace vuelve a elegir el producto', async () => {
+  const router = montar(['carta.editar', 'recetas.editar'], '/carta?seccion=productos&producto=p2')
+  expect(await screen.findByLabelText('Nombre')).toHaveValue('Croissant')
+  await userEvent.click(screen.getByRole('row', { name: /Pastel de pollo/ }))
+  expect(await screen.findByLabelText('Nombre')).toHaveValue('Pastel de pollo')
+  await act(() => router.navigate('/carta?seccion=productos&producto=p2'))
+  await waitFor(() => expect(screen.getByLabelText('Nombre')).toHaveValue('Croissant'))
 })

@@ -49,10 +49,11 @@ def _conjunto(c: docs.Conjunto) -> Grupos:
     return {nombre: getattr(c, nombre) for nombre in docs.ETIQUETAS_DOC}
 
 
-def _sin_cobrados(db: Session, pedidos: set[uuid.UUID]) -> set[uuid.UUID]:
-    """Un pedido cobrado se ve como su venta: en la lista quedan los abiertos y los cancelados."""
+def _abiertos(db: Session, pedidos: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Solo los pedidos abiertos: uno cobrado se ve como su venta y uno cancelado no tiene
+    pantalla donde abrirlo."""
     pe = _t("pedidos")
-    return _ids(db, select(pe.c.id).where(en(pe.c.id, pedidos), pe.c.estado != "cobrado"))
+    return _ids(db, select(pe.c.id).where(en(pe.c.id, pedidos), pe.c.estado == "abierto"))
 
 
 # --- Reglas de uso directo --------------------------------------------------------------------
@@ -72,13 +73,13 @@ def _insumo(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Grupos:
 
 def _producto(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Grupos:
     g = _conjunto(docs._por_producto(db, sede_id, id_))
-    g["pedidos"] = _sin_cobrados(db, g["pedidos"])
+    g["pedidos"] = _abiertos(db, g["pedidos"])
     return g
 
 
 def _adicion(db: Session, sede_id: uuid.UUID, id_: uuid.UUID) -> Grupos:
     g = _conjunto(docs._por_adicion(db, sede_id, id_))
-    g["pedidos"] = _sin_cobrados(db, g["pedidos"])
+    g["pedidos"] = _abiertos(db, g["pedidos"])
     return g
 
 

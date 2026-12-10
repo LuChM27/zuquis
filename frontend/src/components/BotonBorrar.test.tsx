@@ -494,6 +494,15 @@ describe('Ver dónde se usa', () => {
     expect(screen.getByRole('heading', { name: 'Ventas (25)' })).toBeInTheDocument()
   })
 
+  it('ver más no repite una fila que ya estaba', async () => {
+    montarUsos()
+    paginaDos = new Response(JSON.stringify({ filas: [fila(1221), ...Array.from({ length: 4 }, (_, i) => fila(1220 - i))], cantidad: 25, page: 2 }), { status: 200 })
+    await abrirUsos()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver más (20 de 25)' }))
+    await screen.findByRole('link', { name: /Venta 1217/ })
+    expect(screen.getAllByRole('link', { name: /^Venta 1221 / })).toHaveLength(1)
+  })
+
   it('un error al cargar ofrece reintentar', async () => {
     montarUsos()
     let veces = 0

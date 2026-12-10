@@ -72,7 +72,11 @@ export function DondeSeUsa({
     try {
       const pagina = Math.floor(vistas / TAMANO) + 1
       const r = await api<{ filas: FilaUso[] }>(`${base}/${g.grupo}?modo=${modo}&page=${pagina}`)
-      setMas((m) => ({ ...m, [g.grupo]: [...(m[g.grupo] ?? []), ...r.filas] }))
+      // Si entró un documento entre páginas, una fila puede repetirse: se agrega una sola vez.
+      setMas((m) => {
+        const vistas = new Set([...g.filas, ...(m[g.grupo] ?? [])].map((f) => f.id))
+        return { ...m, [g.grupo]: [...(m[g.grupo] ?? []), ...r.filas.filter((f) => !vistas.has(f.id))] }
+      })
     } catch (e) {
       if (e instanceof ErrorApi && e.estado === 404) setYaNoExiste(true)
       else setErrorMas('No pudimos traer más. Intenta de nuevo.')

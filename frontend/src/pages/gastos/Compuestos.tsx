@@ -35,7 +35,7 @@ export function Compuestos() {
       if (id) siguiente.set('compuesto', id)
       else siguiente.delete('compuesto')
       return siguiente
-    })
+    }, { replace: true })
   const lista = useQuery({
     queryKey: ['gastos-compuestos', 'vigentes'],
     queryFn: () => api<GastoCompuesto[]>('/gastos-compuestos?estado=vigente'),

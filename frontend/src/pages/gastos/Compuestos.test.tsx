@@ -65,6 +65,7 @@ function montar(elemento: React.ReactNode, permisos = ['gastos.crear', 'gastos.a
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -147,4 +148,12 @@ describe('Gastos compuestos desde un enlace', () => {
     const dialogo = await screen.findByRole('dialog')
     expect(await within(dialogo).findAllByText(/Arriendo diciembre/)).not.toHaveLength(0)
   })
+})
+
+it('abrir y cerrar un compuesto no agrega pasos al historial', async () => {
+  const router = montar(<Gastos />, ['gastos.crear', 'gastos.anular'], '/gastos?seccion=compuestos&compuesto=c1')
+  const dialogo = await screen.findByRole('dialog')
+  await userEvent.click(within(dialogo).getAllByRole('button', { name: /Cerrar/ })[0])
+  await waitFor(() => expect(router.state.location.search).toBe('?seccion=compuestos'))
+  expect(router.state.historyAction).toBe('REPLACE')
 })
