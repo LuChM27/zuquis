@@ -99,6 +99,18 @@ $agente = Get-Content (Join-Path $datos 'agente.ini') -Raw
 Afirmar ($agente -notmatch 'PEGA_AQUI' -and $agente -match [regex]::Escape($Impresora)) 'agente.ini debe quedar conectado'
 $inicio = Invoke-WebRequest -UseBasicParsing ((Url '/salud') -replace '/api/v1/salud', '/caja')
 Afirmar ($inicio.Content -match 'id="root"') 'la pantalla debe servirse'
+# El logo de Zuqui's en los accesos directos, en Zuquis.url y en Aplicaciones.
+$icono = Join-Path $programas 'zuquis.ico'
+Afirmar (Test-Path $icono) 'zuquis.ico debe instalarse'
+$shell = New-Object -ComObject WScript.Shell
+$accesos = @(Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:PUBLIC\Desktop" -Filter "Zuqui's*.lnk")
+Afirmar ($accesos.Count -eq 4) "deben quedar 4 accesos directos (hay $($accesos.Count))"
+foreach ($a in $accesos) {
+    Afirmar ($shell.CreateShortcut($a.FullName).IconLocation -like "$icono,*") "$($a.Name) debe llevar el logo"
+}
+Afirmar ((Get-Content (Join-Path $programas 'Zuquis.url') -Raw) -match [regex]::Escape("IconFile=$icono")) 'Zuquis.url debe llevar el logo'
+$desinstalar = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{91B7183F-4B4D-4EAB-80EC-FAAA33D925C8}_is1'
+Afirmar ($desinstalar.DisplayIcon -eq $icono) 'Aplicaciones debe mostrar el logo'
 $nombre = 'Prueba del instalador'
 $cuerpo = [Text.Encoding]::UTF8.GetBytes((@{ nombre = $nombre } | ConvertTo-Json))
 Invoke-RestMethod -Method Post (Url '/categorias-gasto') -Headers $cab -Body $cuerpo -ContentType 'application/json; charset=utf-8' | Out-Null
