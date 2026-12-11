@@ -40,7 +40,9 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
 UninstallDisplayName=Zuqui's
-UninstallDisplayIcon={app}\agente\zuquis-impresion.exe
+; El logo de Zuqui's: el .exe del instalador, Aplicaciones y los accesos directos.
+SetupIconFile=zuquis.ico
+UninstallDisplayIcon={app}\zuquis.ico
 SetupLogging=yes
 
 [Languages]
@@ -48,16 +50,19 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Files]
 Source: "{#Paquete}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "zuquis.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Los scripts nuevos, también a la carpeta temporal: la fase «Antes» corre antes de copiar.
 Source: "{#Paquete}\scripts\*.ps1"; Flags: dontcopy
 
 [Icons]
-Name: "{autoprograms}\Zuqui's"; Filename: "{app}\Zuquis.url"
-Name: "{autodesktop}\Zuqui's"; Filename: "{app}\Zuquis.url"
+Name: "{autoprograms}\Zuqui's"; Filename: "{app}\Zuquis.url"; IconFilename: "{app}\zuquis.ico"
+Name: "{autodesktop}\Zuqui's"; Filename: "{app}\Zuquis.url"; IconFilename: "{app}\zuquis.ico"
 Name: "{autoprograms}\Zuqui's - Conectar impresora"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\conectar-impresora.ps1"""
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\conectar-impresora.ps1"""; \
+  IconFilename: "{app}\zuquis.ico"
 Name: "{autoprograms}\Zuqui's - Celulares por internet"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\celulares-internet.ps1"""
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\celulares-internet.ps1"""; \
+  IconFilename: "{app}\zuquis.ico"
 
 [Run]
 Filename: "{app}\Zuquis.url"; Description: "Abrir Zuqui's"; Flags: shellexec postinstall skipifsilent nowait

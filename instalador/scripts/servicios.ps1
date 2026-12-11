@@ -172,7 +172,8 @@ function Abrir-Firewall([int]$Puerto, [string]$Datos) {
 function Escribir-Acceso([string]$Programas, [int]$Puerto) {
     <# Zuquis.url: el acceso directo «Zuqui's» y el final del asistente abren el sistema. #>
     $url = "http://localhost$(if ($Puerto -ne 80) { ":$Puerto" })/"
-    [IO.File]::WriteAllText((Join-Path $Programas 'Zuquis.url'), "[InternetShortcut]`r`nURL=$url`r`n")
+    $icono = Join-Path $Programas 'zuquis.ico'
+    [IO.File]::WriteAllText((Join-Path $Programas 'Zuquis.url'), "[InternetShortcut]`r`nURL=$url`r`nIconFile=$icono`r`nIconIndex=0`r`n")
 }
 
 function Detener-Servicios([string]$Programas) {
