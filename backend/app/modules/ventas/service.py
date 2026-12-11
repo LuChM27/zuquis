@@ -236,7 +236,7 @@ class _Necesidad:
     cantidad: Decimal = field(compare=False)
 
 
-def _necesidades(db: Session, lineas: list[_Linea]) -> list[_Necesidad]:
+def _necesidades(db: Session, lineas: list[_Linea], exigir_receta: bool) -> list[_Necesidad]:
     necesidades = []
     for n, linea in enumerate(lineas):
         cantidad = linea.cantidad
@@ -249,7 +249,9 @@ def _necesidades(db: Session, lineas: list[_Linea]) -> list[_Necesidad]:
         else:
             # RN-06: los insumos de la receta vigente × cantidad vendida.
             receta = receta_vigente(db, producto_id=p.id)
-            if receta is None:
+            # Sin receta y con «Exigir receta para vender» apagado: se vende sin descontar
+            # inventario y con costo $0 hasta que se registre la receta.
+            if receta is None and exigir_receta:
                 raise ErrorNegocio(
                     "SIN_RECETA",
                     f"{p.nombre} no tiene receta, así que no se sabe qué descontar del "
@@ -257,8 +259,9 @@ def _necesidades(db: Session, lineas: list[_Linea]) -> list[_Necesidad]:
                     {"producto_id": str(p.id)},
                     status=422,
                 )
-            for insumo_id, c in cantidades_por_insumo(receta, cantidad):
-                necesidades.append(_Necesidad("insumo", insumo_id, n, -1, c))
+            if receta is not None:
+                for insumo_id, c in cantidades_por_insumo(receta, cantidad):
+                    necesidades.append(_Necesidad("insumo", insumo_id, n, -1, c))
         for a, m in enumerate(linea.modificadores):
             receta = receta_vigente(db, modificador_id=m.id)
             if receta is not None:  # una adición sin receta no descuenta inventario
@@ -279,7 +282,8 @@ def consumir_lineas(
     pedido) y deja el costo en la línea y sus adiciones."""
     for linea in lineas:
         linea.costos_mods = [0] * len(linea.modificadores)
-    for nec in _necesidades(db, lineas):
+    exigir_receta = configuracion.valor(db, ctx.sede_id, "exigir_receta")
+    for nec in _necesidades(db, lineas, exigir_receta):
         linea = lineas[nec.linea]
         try:
             resultado = motor.consumir(

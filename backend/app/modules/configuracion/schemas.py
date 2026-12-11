@@ -40,6 +40,9 @@ CLAVES: dict[str, tuple[TypeAdapter, Any]] = {
     "tope_descuento_por_rol": (TypeAdapter(dict[uuid.UUID, Porcentaje]), {}),
     "dias_alerta_vencimiento": (TypeAdapter(int), 3),
     "permitir_venta_sin_stock": (TypeAdapter(bool), False),
+    # Apagado: un producto preparado sin receta se vende sin descontar inventario y con costo
+    # $0. Prendido: no se vende hasta registrar su receta (RN-06).
+    "exigir_receta": (TypeAdapter(bool), False),
     "impuestos": (TypeAdapter(Impuestos), Impuestos()),
     # Margen sobre el precio por debajo del cual el costeo de recetas avisa (RF-07), en %.
     "margen_minimo": (TypeAdapter(Porcentaje), Decimal(30)),

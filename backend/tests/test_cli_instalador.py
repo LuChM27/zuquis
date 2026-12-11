@@ -5,7 +5,7 @@ import io
 
 import pytest
 
-from app.cli import conectar_impresora, leer_clave, registrar_admin
+from app.cli import cargar_carta, conectar_impresora, leer_clave, registrar_admin
 
 API = "/api/v1"
 CLAVE_RARA = 'a "b" $c ñ1'
@@ -69,3 +69,15 @@ def test_conectar_impresora_sin_correo_usa_el_primer_administrador(cliente, db, 
 def test_conectar_impresora_sin_ese_admin_falla(db, tmp_path):
     with pytest.raises(SystemExit, match="nadie@zuquis.local"):
         conectar_impresora(db, "nadie@zuquis.local", "POS", "PC", tmp_path / "a.ini", "http://x")
+
+
+def test_cargar_carta_una_sola_vez(db):
+    registrar_admin(db, "admin@zuquis.local", "Admin", "clave-segura-123")
+    assert "45 productos y 5 adiciones" in cargar_carta(db, "admin@zuquis.local")
+    db.commit()
+    assert "ya tenía carta" in cargar_carta(db, "Admin@Zuquis.local")
+
+
+def test_cargar_carta_sin_usuario_falla(db):
+    with pytest.raises(SystemExit, match="No existe"):
+        cargar_carta(db, "nadie@zuquis.local")
