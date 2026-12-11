@@ -47,7 +47,8 @@ if ($Probar) {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) { throw '-Probar instala servicios: abre PowerShell como administrador.' }
     # Nunca sobre una instalación de verdad: la prueba instala, desinstala y borra todo al final.
-    if ((Test-Path (Join-Path $env:ProgramFiles 'Zuquis')) -or (Get-Service 'Zuquis*' -ErrorAction SilentlyContinue)) {
+    # Instalado = tiene desinstalador o servicios. Una carpeta del programa sin ellos son restos.
+    if ((Test-Path (Join-Path $env:ProgramFiles 'Zuquis\unins000.exe')) -or (Get-Service 'Zuquis*' -ErrorAction SilentlyContinue)) {
         throw 'Zuqui''s está instalado en este PC y la prueba lo borraría. Desinstálalo (Configuración > Aplicaciones): sus datos se apartan durante la prueba y vuelven al terminar.'
     }
     # Datos que dejó una desinstalación (desinstalar los conserva a propósito): se apartan y vuelven.
