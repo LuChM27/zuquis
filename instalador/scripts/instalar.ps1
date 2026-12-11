@@ -56,6 +56,10 @@ try {
     Write-Host 'Creando el administrador'
     Invocar-Cli -Programas $Programas -Datos $Datos -Entrada $clave `
         -Argumentos @('crear-admin', '--email', $AdminEmail, '--nombre', $AdminNombre, '--clave-stdin')
+    # La carta del menú, solo aquí: actualizar (actualizar.ps1) nunca la vuelve a cargar, y el
+    # comando no toca una sede que ya tenga productos o adiciones.
+    Write-Host 'Cargando la carta del menú'
+    Invocar-Cli -Programas $Programas -Datos $Datos -Argumentos @('cargar-carta', '--email', $AdminEmail)
 
     if ($Impresora) {
         Conectar-Impresora -Programas $Programas -Datos $Datos -Impresora $Impresora -Puerto $puerto

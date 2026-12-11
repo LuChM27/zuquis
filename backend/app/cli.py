@@ -7,6 +7,7 @@ python -m app.cli sincronizar-permisos
 python -m app.cli limpiar-idempotencia
 python -m app.cli verificar-inventario
 python -m app.cli semilla-demo --email dueno@zuquis.co [--lunes 2026-11-09]
+python -m app.cli cargar-carta --email dueno@zuquis.co
 """
 
 import argparse
@@ -24,10 +25,12 @@ from app.core import permisos
 from app.core.db import SesionLocal
 from app.core.deps import Contexto
 from app.core.idempotencia import limpiar_vencidas
+from app.core.permisos import CATALOGO
 from app.core.seguridad import hashear_clave
 from app.demo.semana import SedeConVentas, sembrar_demo
 from app.modules.auth.models import Usuario
 from app.modules.auth.service import normalizar_email
+from app.modules.carta.inicial import cargar_carta_inicial
 from app.modules.configuracion.models import Sede
 from app.modules.impresion import service as impresion
 from app.modules.inventario.tareas import verificar_inventario
@@ -66,6 +69,25 @@ def crear_admin(email: str, nombre: str, clave: str | None) -> None:
     with SesionLocal() as db:
         registrar_admin(db, email, nombre, clave)
         db.commit()
+
+
+def cargar_carta(db: Session, email: str) -> str:
+    """La carta del menú en cada sede activa que no tenga productos ni adiciones (instalador)."""
+    usuario = db.scalar(select(Usuario).where(Usuario.email == normalizar_email(email)))
+    if usuario is None:
+        sys.exit(f"No existe el usuario {email}; créalo con crear-admin.")
+    mensajes = []
+    for sede in db.scalars(select(Sede).where(Sede.activa).order_by(Sede.creado_en)):
+        ctx = Contexto(
+            usuario_id=usuario.id, sede_id=sede.id, permisos=frozenset(p.clave for p in CATALOGO)
+        )
+        cargado = cargar_carta_inicial(db, ctx)
+        mensajes.append(
+            f"{sede.nombre}: ya tenía carta, no se tocó."
+            if cargado is None
+            else f"{sede.nombre}: {cargado[0]} productos y {cargado[1]} adiciones cargados."
+        )
+    return "\n".join(mensajes)
 
 
 def conectar_impresora(
@@ -141,6 +163,8 @@ def main() -> None:
     sub.add_parser("sincronizar-permisos", help="Sincroniza el catálogo de permisos y roles base")
     sub.add_parser("limpiar-idempotencia", help="Borra claves de idempotencia vencidas")
     sub.add_parser("verificar-inventario", help="Compara cada lote con sus movimientos (RN-09)")
+    carta = sub.add_parser("cargar-carta", help="Carga la carta del menú si la sede no tiene")
+    carta.add_argument("--email", required=True, help="Usuario administrador que la registra")
     demo = sub.add_parser("semilla-demo", help="Carga una semana de datos de ejemplo")
     demo.add_argument("--email", required=True, help="Usuario administrador que la registra")
     demo.add_argument(
@@ -165,6 +189,11 @@ def main() -> None:
             n = limpiar_vencidas(db)
             db.commit()
         print(f"{n} claves vencidas eliminadas.")
+    elif args.comando == "cargar-carta":
+        with SesionLocal() as db:
+            mensaje = cargar_carta(db, args.email)
+            db.commit()
+        print(mensaje)
     elif args.comando == "semilla-demo":
         semilla_demo(args.email, args.lunes)
     elif args.comando == "verificar-inventario":

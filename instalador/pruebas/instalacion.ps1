@@ -42,6 +42,8 @@ function Entrar {
     return @{ Authorization = "Bearer $($r.access_token)" }
 }
 
+function Productos($Cabeceras) { return @(Invoke-RestMethod (Url '/productos') -Headers $Cabeceras | ForEach-Object { $_ }) }
+
 function Categorias($Cabeceras) { return @(Invoke-RestMethod (Url '/categorias-gasto') -Headers $Cabeceras | ForEach-Object { $_ }) }
 
 function Tunel-Responde([hashtable]$Cabeceras) {
@@ -102,6 +104,13 @@ Afirmar ($inicio.Content -match 'id="root"') 'la pantalla debe servirse'
 $nombre = 'Prueba del instalador'
 $cuerpo = [Text.Encoding]::UTF8.GetBytes((@{ nombre = $nombre } | ConvertTo-Json))
 Invoke-RestMethod -Method Post (Url '/categorias-gasto') -Headers $cab -Body $cuerpo -ContentType 'application/json; charset=utf-8' | Out-Null
+# La carta del menú llega con la instalación; un precio cambiado tiene que sobrevivir a actualizar.
+$productos = Productos $cab
+Afirmar ($productos.Count -eq 45) "deben cargarse los 45 productos del menú (hay $($productos.Count))"
+$palito = $productos | Where-Object nombre -eq 'Palito de queso'
+Afirmar ($palito.precio -eq 2500) 'Palito de queso debe costar $2.500'
+$cuerpo = [Text.Encoding]::UTF8.GetBytes((@{ precio = 2800 } | ConvertTo-Json))
+Invoke-RestMethod -Method Patch (Url "/productos/$($palito.id)") -Headers $cab -Body $cuerpo -ContentType 'application/json; charset=utf-8' | Out-Null
 Afirmar ((Get-Service ZuquisTunel).StartType -eq 'Automatic') 'con /TUNEL=si el túnel arranca solo'
 $tunel = Tunel-Responde $cab
 Afirmar ([bool]$tunel) 'el sistema debe responder por el túnel HTTPS desde internet'
@@ -112,6 +121,9 @@ Paso "Actualización a $VersionNueva"
 Correr-Instalador $InstaladorNuevo
 Afirmar ((Invoke-RestMethod (Url '/salud')).version -eq $VersionNueva) "la API debe decir $VersionNueva"
 Afirmar ((Categorias (Entrar)).nombre -contains $nombre) 'los datos deben seguir después de actualizar'
+$productos = Productos (Entrar)
+Afirmar ($productos.Count -eq 45) "actualizar no debe volver a cargar la carta (hay $($productos.Count))"
+Afirmar (($productos | Where-Object nombre -eq 'Palito de queso').precio -eq 2800) 'actualizar no debe cambiar los precios'
 $respaldos = @(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.dump')
 Afirmar ($respaldos.Count -eq 1 -and $respaldos[0].Length -gt 0) 'debe haber un respaldo de la actualización'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar'
@@ -131,6 +143,7 @@ Paso 'Reinstalación sobre los datos que quedaron'
 Correr-Instalador $InstaladorNuevo
 Servicios-Corriendo 'después de reinstalar'
 Afirmar ((Categorias (Entrar)).nombre -contains $nombre) 'los datos deben seguir después de reinstalar'
+Afirmar ((Productos (Entrar)).Count -eq 45) 'reinstalar no debe volver a cargar la carta'
 Afirmar ((Get-FileHash (Join-Path $datos 'zuquis.ini')).Hash -eq $hashIni) 'zuquis.ini no debe cambiar al reinstalar'
 Afirmar (@(Get-ChildItem (Join-Path $datos 'respaldos') -Filter 'antes-de-*.dump').Count -eq 2) 'la reinstalación también respalda'
 

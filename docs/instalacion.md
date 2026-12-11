@@ -27,6 +27,10 @@ falta Docker, ni Python, ni Node: el instalador trae todo. Diseño: #50 y
    - **Celulares:** **Celulares por internet (HTTPS)** viene marcada. Deja que los celulares
      entren desde cualquier red, compartan el PDF y se instalen como app (ver `docs/celulares.md`).
      La pantalla de ingreso queda accesible desde internet, protegida con usuario y contraseña.
+   La instalación desde cero también carga la **carta del menú** (45 productos y 5 adiciones con
+   sus precios, sin receta). Actualizar nunca la vuelve a cargar ni cambia lo que se haya editado.
+   Mientras «Exigir receta para vender» esté apagado (Configuración → Negocio → Operación), los
+   productos sin receta se venden con costo $0 y sin descontar inventario.
 4. Al terminar se abre el navegador con el sistema. También quedan los accesos directos
    **Zuqui's** (escritorio y menú Inicio), **Zuqui's - Conectar impresora** y
    **Zuqui's - Celulares por internet** (menú Inicio).
