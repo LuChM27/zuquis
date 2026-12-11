@@ -149,6 +149,8 @@ Afirmar ($p.ExitCode -eq 0) 'el desinstalador debe terminar bien'
 Start-Sleep -Seconds 5  # el desinstalador termina de borrar en un proceso aparte
 foreach ($s in $servicios + 'ZuquisTunel') { Afirmar (-not (Get-Service $s -ErrorAction SilentlyContinue)) "el servicio $s debe quitarse" }
 Afirmar (Test-Path (Join-Path $datos 'datos\PG_VERSION')) 'los datos deben quedar'
+$restos = @(Get-ChildItem $programas -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+Afirmar ($restos.Count -eq 0) "la carpeta del programa debe quedar vacía; quedaron: $($restos -join ', ')"
 Afirmar (-not (Get-NetFirewallRule -Name 'Zuquis' -ErrorAction SilentlyContinue)) 'la regla del firewall debe quitarse'
 
 Paso 'Reinstalación sobre los datos que quedaron'

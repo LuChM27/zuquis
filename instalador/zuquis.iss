@@ -75,6 +75,19 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
 [UninstallDelete]
 Type: files; Name: "{app}\servicios\*.xml"
 Type: files; Name: "{app}\servicios\*.log"
+; Python escribe __pycache__ al correr y el desinstalador solo quita lo que copió: sin esto,
+; quedaba {app}\app y la carpeta del programa parecía instalada. Solo carpetas del paquete
+; (nunca {app} entera: el usuario pudo elegir otra carpeta). Los datos están en ProgramData.
+Type: filesandordirs; Name: "{app}\agente"
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\gtk"
+Type: filesandordirs; Name: "{app}\pgsql"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\scripts"
+Type: filesandordirs; Name: "{app}\servicios"
+Type: filesandordirs; Name: "{app}\tunel"
+Type: filesandordirs; Name: "{app}\web"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var
