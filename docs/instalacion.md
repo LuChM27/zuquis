@@ -141,7 +141,9 @@ del que se copian las DLL que PostgreSQL necesita para que el PC del local no te
 2. `publicar.ps1` compila la pantalla y el programa de impresión, arma el paquete, lo prueba
    (base, migraciones, pantalla y un PDF), compila el instalador y, con `-Probar`, lo instala,
    actualiza, desinstala y reinstala de verdad en ese PC (y al final lo desinstala y borra los
-   datos de prueba; se niega a correr si el PC ya tiene `C:\ProgramData\Zuquis`). Con
+   datos de prueba). Se niega a correr si Zuqui's está instalado en ese PC; si solo quedan los
+   datos de una desinstalación en `C:\ProgramData\Zuquis`, los aparta mientras prueba y los
+   devuelve al terminar. Con
    `-Publicar` crea la versión `v1.0.0` en GitHub Releases con el instalador.
 3. Las versiones siguen `MAYOR.MENOR.PARCHE`. La app avisa cuando la versión publicada es mayor
    que la instalada.

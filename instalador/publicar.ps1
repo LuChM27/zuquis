@@ -46,9 +46,15 @@ if (-not (Test-Path (Join-Path $Msys 'bin\libpango-1.0-0.dll'))) {
 if ($Probar) {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) { throw '-Probar instala servicios: abre PowerShell como administrador.' }
-    # Nunca sobre una instalación de verdad: la prueba la desinstala y borra sus datos al final.
-    if (Test-Path (Join-Path $env:ProgramData 'Zuquis')) {
-        throw 'Este PC ya tiene C:\ProgramData\Zuquis (¿una instalación real?). -Probar solo corre en un PC sin Zuqui''s instalado.'
+    # Nunca sobre una instalación de verdad: la prueba instala, desinstala y borra todo al final.
+    if ((Test-Path (Join-Path $env:ProgramFiles 'Zuquis')) -or (Get-Service 'Zuquis*' -ErrorAction SilentlyContinue)) {
+        throw 'Zuqui''s está instalado en este PC y la prueba lo borraría. Desinstálalo (Configuración > Aplicaciones): sus datos se apartan durante la prueba y vuelven al terminar.'
+    }
+    # Datos que dejó una desinstalación (desinstalar los conserva a propósito): se apartan y vuelven.
+    $datos = Join-Path $env:ProgramData 'Zuquis'
+    $apartado = Join-Path $env:ProgramData 'Zuquis.antes-de-la-prueba'
+    if (Test-Path $apartado) {
+        throw "Quedó $apartado de una prueba anterior: si $datos no existe, devuélvelo con Rename-Item; si existe, decide cuál conservar."
     }
     if (Get-NetTCPConnection -State Listen -LocalPort 5433 -ErrorAction SilentlyContinue) {
         throw 'El puerto 5433 está ocupado (¿la base de desarrollo? docker compose stop db) y la prueba lo necesita.'
@@ -93,6 +99,11 @@ if ($Probar) {
     [IO.File]::WriteAllText((Join-Path $salida 'app\app\VERSION'), $versionPrueba)
     Nativo { & $iscc /Q "/DVersion=$versionPrueba" '/DCompresion=none' "/DPaquete=$salida" "/O$output" (Join-Path $PSScriptRoot 'zuquis.iss') } 'Inno Setup (prueba)'
     [IO.File]::WriteAllText((Join-Path $salida 'app\app\VERSION'), $Version)
+    $habiaDatos = Test-Path $datos
+    if ($habiaDatos) {
+        Write-Host "Apartando los datos que había en $datos mientras dura la prueba."
+        Move-Item $datos $apartado
+    }
     try {
         & (Join-Path $PSScriptRoot 'pruebas\instalacion.ps1') -Instalador $instalador `
             -InstaladorNuevo (Join-Path $output "ZuquisInstalador-$versionPrueba.exe") -VersionNueva $versionPrueba
@@ -103,6 +114,14 @@ if ($Probar) {
         Start-Sleep -Seconds 5
         Remove-Item -Recurse -Force (Join-Path $env:ProgramData 'Zuquis'), (Join-Path $env:ProgramFiles 'Zuquis') -ErrorAction SilentlyContinue
         Remove-Item (Join-Path $output "ZuquisInstalador-$versionPrueba.exe") -ErrorAction SilentlyContinue
+        if ($habiaDatos) {
+            if (Test-Path $datos) {
+                Write-Warning "No se pudo borrar $datos de la prueba: tus datos siguen en $apartado."
+            } else {
+                Move-Item $apartado $datos
+                Write-Host "Datos devueltos a $datos."
+            }
+        }
     }
 }
 
