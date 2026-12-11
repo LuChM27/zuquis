@@ -27,6 +27,7 @@ const RESPUESTAS: Record<string, unknown> = {
     tope_descuento_por_rol: { r2: '10.0000' },
     dias_alerta_vencimiento: 3,
     permitir_venta_sin_stock: false,
+    exigir_receta: false,
     margen_minimo: '30.0000',
     impuestos: { activo: false, tipo: null, tarifa: '0.0000', precios_incluyen_impuesto: true },
     formato_comprobante: 'media_carta',
@@ -120,6 +121,17 @@ describe('Configuración', () => {
     expect(screen.getByLabelText('Papel')).toHaveValue('80mm')
     expect(await screen.findByText('PC de caja')).toBeInTheDocument()
     expect(screen.getByText('Conectada')).toBeInTheDocument()
+  })
+
+  it('exigir receta para vender se prende y se guarda', async () => {
+    montar('/configuracion?seccion=negocio')
+    const receta = await screen.findByRole('switch', { name: /Exigir receta para vender/ })
+    expect(receta).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(receta)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }))
+    expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body)).exigir_receta).toBe(true)
   })
 
   it('apagar el corte se guarda para impresoras sin cuchilla', async () => {

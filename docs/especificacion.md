@@ -316,7 +316,7 @@ Toda operación que mueve dinero o inventario se ejecuta en **una sola transacci
 ### 8.2 Inventario y costeo PEPS
 
 - **RN-05** Las salidas de inventario consumen primero el lote con fecha de ingreso más antigua y cantidad disponible. Si un movimiento necesita más de lo que tiene un lote, se reparte entre varios lotes y se registra una fila por lote.
-- **RN-06** Al vender un producto **preparado**, se descuentan los insumos de su receta vigente y de sus adiciones multiplicados por la cantidad vendida. El costo de la venta es la suma del costo de los lotes consumidos.
+- **RN-06** Al vender un producto **preparado**, se descuentan los insumos de su receta vigente y de sus adiciones multiplicados por la cantidad vendida. El costo de la venta es la suma del costo de los lotes consumidos. Si el producto no tiene receta, depende de la configuración **«Exigir receta para vender»** (`exigir_receta`, apagada por defecto): apagada, se vende sin descontar inventario y con costo $0; prendida, la venta se rechaza hasta registrar la receta.
 - **RN-07** Al registrar una **producción por lote**, se descuentan los insumos de la receta según la cantidad producida. Se crea un lote del producto terminado con costo unitario igual al costo total consumido dividido entre las unidades producidas.
 - **RN-08** Al vender un producto **por lote**, se descuentan unidades del lote terminado más antiguo (PEPS). El costo de la venta sale de ese lote.
 - **RN-09** El stock de un ítem es la suma de cantidad_disponible de sus lotes. movimientos_inventario es la fuente de verdad, y una tarea de verificación compara ambos cada noche.

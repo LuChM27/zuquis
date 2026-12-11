@@ -43,6 +43,7 @@ function FormNegocio({
   const [telefono, setTelefono] = useState(n.telefono ?? '')
   const [dias, setDias] = useState(String(config.dias_alerta_vencimiento))
   const [sinStock, setSinStock] = useState(config.permitir_venta_sin_stock)
+  const [exigirReceta, setExigirReceta] = useState(config.exigir_receta)
   const [margen, setMargen] = useState(mostrarPct(config.margen_minimo ?? '30'))
   const [topes, setTopes] = useState<Record<string, string>>(() =>
     Object.fromEntries(roles.map((r) => [r.id, mostrarPct(config.tope_descuento_por_rol[r.id] ?? '0')])),
@@ -80,6 +81,7 @@ function FormNegocio({
       negocio: { ...n, nombre: nombre.trim(), nit: vacioANulo(nit), direccion: vacioANulo(direccion), telefono: vacioANulo(telefono) },
       dias_alerta_vencimiento: Number(dias),
       permitir_venta_sin_stock: sinStock,
+      exigir_receta: exigirReceta,
       margen_minimo: margenApi,
       tope_descuento_por_rol: topesApi,
     })
@@ -115,6 +117,12 @@ function FormNegocio({
               ayuda="Lo que falte queda como faltante por regularizar; el stock nunca queda negativo."
               activo={sinStock}
               alCambiar={setSinStock}
+            />
+            <Interruptor
+              etiqueta="Exigir receta para vender"
+              ayuda="Apagado, un producto sin receta se vende igual, pero no descuenta inventario y su costo queda en $0. Préndelo cuando todos los productos tengan receta."
+              activo={exigirReceta}
+              alCambiar={setExigirReceta}
             />
             <div>
               <Campo
