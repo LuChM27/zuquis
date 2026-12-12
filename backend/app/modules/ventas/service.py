@@ -20,7 +20,7 @@ from app.modules.auditoria.service import auditar
 from app.modules.auth.models import Usuario
 from app.modules.caja import service as caja
 from app.modules.carta.models import Modificador, Producto
-from app.modules.carta.service import receta_vigente
+from app.modules.carta.service import costo_con_regla, receta_vigente
 from app.modules.clientes import service as clientes
 from app.modules.clientes.models import Cliente
 from app.modules.configuracion import service as configuracion
@@ -283,6 +283,8 @@ def consumir_lineas(
     for linea in lineas:
         linea.costos_mods = [0] * len(linea.modificadores)
     exigir_receta = configuracion.valor(db, ctx.sede_id, "exigir_receta")
+    # (línea, adición) con costo de inventario: tuvieron receta o lotes. Adición -1 = la línea.
+    con_inventario: set[tuple[int, int]] = set()
     for nec in _necesidades(db, lineas, exigir_receta):
         linea = lineas[nec.linea]
         try:
@@ -312,14 +314,34 @@ def consumir_lineas(
             )
             raise
         costo = resultado.costo_total
+        sin_historial = False
         if resultado.faltante:
             # RF-16: lo vendido sin stock se costea al último costo de compra (estimado).
-            estimado = motor.ultimo_costo(db, ctx.sede_id, nec.tipo_item, nec.item_id) or 0
-            costo += costo_linea(resultado.faltante, Decimal(estimado))
+            estimado = motor.ultimo_costo(db, ctx.sede_id, nec.tipo_item, nec.item_id)
+            # Un producto por lote que nunca tuvo lotes no tiene costo de inventario.
+            sin_historial = estimado is None and nec.tipo_item == "producto"
+            costo += costo_linea(resultado.faltante, Decimal(estimado or 0))
+        if not sin_historial:
+            con_inventario.add((nec.linea, nec.adicion))
         if nec.adicion < 0:
             linea.costo += costo
         else:
             linea.costos_mods[nec.adicion] += costo
+    _aplicar_costo_aproximado(lineas, con_inventario)
+
+
+def _aplicar_costo_aproximado(lineas: list[_Linea], con_inventario: set[tuple[int, int]]) -> None:
+    """Spec 2026-12-12, §2: el inventario ya salió; aquí solo cambia la cifra del costo."""
+    for n, linea in enumerate(lineas):
+        if linea.producto is None:
+            continue
+        linea.costo = costo_con_regla(
+            linea.producto, linea.cantidad, linea.costo, (n, -1) not in con_inventario
+        )
+        for a, m in enumerate(linea.modificadores):
+            linea.costos_mods[a] = costo_con_regla(
+                m, linea.cantidad, linea.costos_mods[a], (n, a) not in con_inventario
+            )
 
 
 def _movimientos_caja(

@@ -62,6 +62,11 @@ class Producto(Base, Operativo, ConBorrado):
         UniqueConstraint("sede_id", "nombre"),
         CheckConstraint("tipo IN ('preparado', 'lote')", name="tipo"),
         CheckConstraint("precio >= 0", name="precio_no_negativo"),
+        CheckConstraint("usar_costo IN ('receta', 'aproximado')", name="usar_costo"),
+        CheckConstraint("costo_aproximado >= 0", name="costo_aproximado_no_negativo"),
+        CheckConstraint(
+            "usar_costo = 'receta' OR costo_aproximado IS NOT NULL", name="aproximado_con_monto"
+        ),
     )
 
     categoria_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categorias.id"), index=True)
@@ -73,6 +78,9 @@ class Producto(Base, Operativo, ConBorrado):
     activo: Mapped[bool] = mapped_column(default=True)
     stock_minimo: Mapped[Decimal] = mapped_column(NumericCantidad(), default=Decimal(0))
     dias_vida_util: Mapped[int | None]
+    # Costo de una unidad cuando no hay receta con costos, o si se elige usarlo (spec §2).
+    costo_aproximado: Mapped[int | None] = mapped_column(MontoPesos())
+    usar_costo: Mapped[str] = mapped_column(String(10), default="receta", server_default="receta")
 
     modificadores: Mapped[list["Modificador"]] = relationship(
         secondary=producto_modificadores, order_by="Modificador.nombre"
@@ -86,11 +94,19 @@ class Modificador(Base, Operativo, ConBorrado):
     __table_args__ = (
         UniqueConstraint("sede_id", "nombre"),
         CheckConstraint("precio >= 0", name="precio_no_negativo"),
+        CheckConstraint("usar_costo IN ('receta', 'aproximado')", name="usar_costo"),
+        CheckConstraint("costo_aproximado >= 0", name="costo_aproximado_no_negativo"),
+        CheckConstraint(
+            "usar_costo = 'receta' OR costo_aproximado IS NOT NULL", name="aproximado_con_monto"
+        ),
     )
 
     nombre: Mapped[str] = mapped_column(String(80))
     precio: Mapped[int] = mapped_column(MontoPesos())
     activo: Mapped[bool] = mapped_column(default=True)
+    # Costo de una unidad cuando no hay receta con costos, o si se elige usarlo (spec §2).
+    costo_aproximado: Mapped[int | None] = mapped_column(MontoPesos())
+    usar_costo: Mapped[str] = mapped_column(String(10), default="receta", server_default="receta")
 
 
 class PrecioHistorial(Base, Operativo):

@@ -202,7 +202,7 @@ def costo_producto(
     receta = service.receta_vigente(db, producto_id=producto_id)
     if receta is None:
         raise ErrorNegocio("SIN_RECETA", "Este producto no tiene receta.", status=404)
-    return service.costo_teorico(db, ctx, receta, producto.precio)
+    return service.costo_teorico(db, ctx, receta, producto)
 
 
 # --- Recetas de adiciones -------------------------------------------------------------------
@@ -251,4 +251,4 @@ def costo_modificador(
     receta = service.receta_vigente(db, modificador_id=modificador_id)
     if receta is None:
         raise ErrorNegocio("SIN_RECETA", "Esta adición no tiene receta.", status=404)
-    return service.costo_teorico(db, ctx, receta, m.precio)
+    return service.costo_teorico(db, ctx, receta, m)
