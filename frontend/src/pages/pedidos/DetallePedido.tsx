@@ -4,16 +4,17 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { BotonImprimir } from '../../components/BotonImprimir'
+import { DestinoConsumo, EstadoConsumo } from '../../components/DestinoConsumo'
 import { Dialogo } from '../../components/Dialogo'
 import { Aviso } from '../../components/formulario'
 import { Boton, Campo } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { useConsumo } from '../../components/usarConsumo'
 import { api, ErrorApi } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { pesos } from '../../lib/formato'
 import { ETIQUETA_ESTADO_COMANDA, type Pedido, type PedidoItem } from '../../lib/pedidos'
-
-type Destino = 'inventario' | 'merma'
+import type { MermaEntrada } from '../../lib/tipos'
 
 /** Qué se quita: un producto, o el pedido entero (cancelar). */
 type Quitando = { tipo: 'item'; item: PedidoItem } | { tipo: 'pedido' }
@@ -139,14 +140,18 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
   const { avisar } = useAvisos()
   const clienteQuery = useQueryClient()
   const [motivo, setMotivo] = useState('')
-  const [destino, setDestino] = useState<Destino | null>(null)
+  const [merma, setMerma] = useState<MermaEntrada[] | null>(null)
   const [intento, setIntento] = useState(false)
   const esPedido = quitando.tipo === 'pedido'
+  const rutaConsumo = esPedido ? `/pedidos/${pedido.id}/consumo` : `/pedidos/${pedido.id}/items/${quitando.item.id}/consumo`
+  const consumo = useConsumo(rutaConsumo)
+  const sinConsumo = consumo.data?.length === 0
   const quitar = useMutation({
     mutationFn: () =>
       api<Pedido>(esPedido ? `/pedidos/${pedido.id}/cancelar` : `/pedidos/${pedido.id}/items/${quitando.item.id}/quitar`, {
         method: 'POST',
-        json: { motivo: motivo.trim(), destino },
+        // Sin nada que haya salido del inventario no hay qué decidir.
+        json: sinConsumo ? { motivo: motivo.trim(), destino: 'inventario' } : { motivo: motivo.trim(), merma },
       }),
     onSuccess: (p) => {
       clienteQuery.setQueryData(['pedidos', p.id], p)
@@ -158,7 +163,8 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
     onError: (e) => avisar(e instanceof ErrorApi ? e.message : 'No se pudo quitar. Intenta de nuevo.', 'error'),
   })
   const errorMotivo = motivo.trim().length < 3 ? 'Escribe por qué se quita (al menos 3 letras).' : undefined
-  const errorDestino = destino === null ? 'Elige qué pasa con lo que ya salió del inventario.' : undefined
+  // Sin la lista no se sabe qué decidir: mientras carga o si falló, EstadoConsumo lo dice.
+  const errorDestino = !consumo.data ? undefined : !sinConsumo && merma === null ? 'Indica cuánto se perdió de cada insumo, o usa un atajo.' : undefined
   const titulo = esPedido ? `Cancelar el pedido ${pedido.numero} · ${pedido.identificacion}` : `Quitar ${quitando.item.producto}`
 
   return (
@@ -168,30 +174,15 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
         onSubmit={(e) => {
           e.preventDefault()
           setIntento(true)
-          if (!errorMotivo && !errorDestino) quitar.mutate()
+          if (consumo.data && !errorMotivo && !errorDestino) quitar.mutate()
         }}
       >
         <Campo etiqueta="Motivo" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} error={intento ? errorMotivo : undefined} />
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-semibold">{esPedido ? '¿Qué pasa con lo que se pidió?' : '¿Qué pasa con el producto?'}</legend>
-          <div role="radiogroup" className="grid gap-2">
-            {(
-              [
-                ['inventario', 'Vuelve al inventario', 'No se preparó o se puede volver a vender.'],
-                ['merma', 'Se perdió (merma)', 'Ya se preparó o se dañó: cuenta como pérdida.'],
-              ] as const
-            ).map(([valor, texto, ayuda]) => (
-              <label key={valor} className={unir('flex cursor-pointer gap-3 rounded-control border p-3', destino === valor ? 'border-2 border-fucsia bg-rosa-suave' : 'border-dorado-claro')}>
-                <input type="radio" name="destino" checked={destino === valor} onChange={() => setDestino(valor)} className="mt-1 size-[18px] accent-fucsia" />
-                <span>
-                  <span className="block font-semibold">{texto}</span>
-                  <span className="block text-sm text-cafe-medio">{ayuda}</span>
-                </span>
-              </label>
-            ))}
-          </div>
+        <div>
+          <EstadoConsumo consumo={consumo} />
+          {consumo.data && <DestinoConsumo filas={consumo.data} inicial={null} alCambiar={setMerma} />}
           {intento && errorDestino && <p className="mt-1.5 text-sm text-peligro-texto">{errorDestino}</p>}
-        </fieldset>
+        </div>
         <div className="flex justify-end">
           <Boton type="submit" variante="peligro" disabled={quitar.isPending}>
             {quitar.isPending ? 'Quitando…' : esPedido ? 'Cancelar pedido' : 'Quitar producto'}

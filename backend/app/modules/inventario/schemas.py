@@ -148,6 +148,25 @@ class Alerta(BaseModel):
 # --- Mermas y ajustes -----------------------------------------------------------------------
 
 
+class ConsumoFila(BaseModel):
+    """Lo que salió del inventario por una operación, para decidir qué es merma al cancelarla."""
+
+    tipo_item: TipoItem
+    item_id: uuid.UUID
+    nombre: str
+    unidad: str
+    cantidad: Cantidad
+    costo_total: int
+
+
+class MermaEntrada(BaseModel):
+    """Cuánto de lo que salió se perdió; el resto vuelve al inventario."""
+
+    tipo_item: TipoItem
+    item_id: uuid.UUID
+    cantidad: Cantidad = Field(ge=0)
+
+
 class MermaCrear(BaseModel):
     tipo_item: TipoItem
     item_id: uuid.UUID

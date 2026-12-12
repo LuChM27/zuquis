@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ContextoSesion, type Sesion } from '../../auth/contexto'
+import { ProveedorAvisos } from '../../components/avisos'
 import type { Venta } from '../../lib/tipos'
 import { Ventas } from './Ventas'
 
@@ -35,14 +36,22 @@ const VENTA: Venta = {
   anulada_en: null,
 }
 let urls: string[] = []
+let posts: { url: string; cuerpo: unknown }[] = []
+const CONSUMO = [{ tipo_item: 'insumo', item_id: 'harina', nombre: 'Harina', unidad: 'g', cantidad: '200.0000', costo_total: 800 }]
 
 function montar(ruta = '/ventas?venta=v1') {
   urls = []
+  posts = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       urls.push(url)
-      const cuerpo = url.startsWith('/api/v1/ventas?')
+      if (init?.method === 'POST') posts.push({ url, cuerpo: JSON.parse(String(init.body)) })
+      const cuerpo = url === '/api/v1/ventas/v1/consumo'
+        ? CONSUMO
+        : url === '/api/v1/ventas/v1/anular'
+          ? { ...VENTA, estado: 'anulada' }
+          : url.startsWith('/api/v1/ventas?')
         ? { items: [VENTA], total: 1, page: 1, size: 25 }
         : url.startsWith('/api/v1/ventas/resumen')
           ? { desde: '', hasta: '', ventas: 1, anuladas: 0, total: 10000, descuentos: 0, propinas: 0, domicilios: 0, por_metodo: [], productos: [] }
@@ -61,7 +70,9 @@ function montar(ruta = '/ventas?venta=v1') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextoSesion.Provider value={sesion}>
-        <RouterProvider router={router} />
+        <ProveedorAvisos>
+          <RouterProvider router={router} />
+        </ProveedorAvisos>
       </ContextoSesion.Provider>
     </QueryClientProvider>,
   )
@@ -74,6 +85,23 @@ describe('Ventas', () => {
     montar()
     expect(await screen.findByText('Cómo pagó')).toBeInTheDocument()
     expect(screen.queryByText(/ganancia bruta/)).not.toBeInTheDocument()
+  })
+
+  it('anular manda cuánto de cada insumo fue merma (por defecto todo vuelve)', async () => {
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Anular venta' }))
+    const dialogo = await screen.findByRole('dialog')
+    await userEvent.type(within(dialogo).getByLabelText('Motivo'), 'Se cobró dos veces')
+    const campo = await within(dialogo).findByLabelText('Merma de Harina')
+    expect(campo).toHaveValue('0')
+    await userEvent.clear(campo)
+    await userEvent.type(campo, '50')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Anular venta' }))
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith('/v1/anular'))).toBe(true))
+    expect(posts.find((p) => p.url.endsWith('/v1/anular'))?.cuerpo).toEqual({
+      motivo: 'Se cobró dos veces',
+      merma: [{ tipo_item: 'insumo', item_id: 'harina', cantidad: '50' }],
+    })
   })
 
   it('ya no muestra el resumen del día (pasó a Caja)', async () => {

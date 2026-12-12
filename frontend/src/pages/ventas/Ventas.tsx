@@ -5,15 +5,17 @@ import { useSearchParams } from 'react-router'
 import { BarraLista, PieLista } from '../../components/BarraLista'
 import { BotonImprimir } from '../../components/BotonImprimir'
 import { useSesion } from '../../auth/contexto'
+import { DestinoConsumo, EstadoConsumo } from '../../components/DestinoConsumo'
 import { Dialogo } from '../../components/Dialogo'
 import { Aviso, Celda, FilaTabla, ListaDetalle, PanelDetalle, Tabla, Vacio } from '../../components/formulario'
 import { Boton, Campo, Chip, EncabezadoPagina, Tarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { useConsumo } from '../../components/usarConsumo'
 import { api } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { cantidad } from '../../lib/decimal'
 import { fechaConDia, hora, pesos } from '../../lib/formato'
-import type { Pagina, Venta } from '../../lib/tipos'
+import type { MermaEntrada, Pagina, Venta } from '../../lib/tipos'
 import { hoyIso } from '../../lib/unidades'
 import { ordenApi, usePausado, usePaginaValida, useVistaLista, type EstadoLista } from '../../lib/vistaLista'
 import { useComprobante } from '../vender/comprobante'
@@ -396,9 +398,17 @@ function FormAnular({ venta, alCerrar }: { venta: Venta; alCerrar: () => void })
   const [motivo, setMotivo] = useState('')
   const [intento, setIntento] = useState(false)
   const clave = useRef(crypto.randomUUID())
+  // Lo que salió con la venta: por defecto todo vuelve al inventario (spec §1b).
+  const consumo = useConsumo(`/ventas/${venta.id}/consumo`)
+  const [merma, setMerma] = useState<MermaEntrada[] | null>([])
+  const hayConsumo = (consumo.data?.length ?? 0) > 0
   const anular = useMutation({
     mutationFn: () =>
-      api<Venta>(`/ventas/${venta.id}/anular`, { method: 'POST', idempotencia: clave.current, json: { motivo: motivo.trim() } }),
+      api<Venta>(`/ventas/${venta.id}/anular`, {
+        method: 'POST',
+        idempotencia: clave.current,
+        json: hayConsumo ? { motivo: motivo.trim(), merma } : { motivo: motivo.trim() },
+      }),
     onSuccess: () => {
       avisar(`Venta ${numeroVenta(venta.numero)} anulada.`)
       for (const clave of [['ventas'], ['caja'], ['productos'], ['inventario']]) void clienteQuery.invalidateQueries({ queryKey: clave })
@@ -413,7 +423,7 @@ function FormAnular({ venta, alCerrar }: { venta: Venta; alCerrar: () => void })
       onSubmit={(e) => {
         e.preventDefault()
         setIntento(true)
-        if (!corto) anular.mutate()
+        if (consumo.data && !corto && !(hayConsumo && merma === null)) anular.mutate()
       }}
     >
       <p className="text-cafe-medio">
@@ -429,6 +439,8 @@ function FormAnular({ venta, alCerrar }: { venta: Venta; alCerrar: () => void })
         error={intento && corto ? 'Cuenta en pocas palabras por qué se anula.' : undefined}
         autoFocus
       />
+      <EstadoConsumo consumo={consumo} />
+      {consumo.data && hayConsumo && <DestinoConsumo filas={consumo.data} inicial="vuelve" alCambiar={setMerma} />}
       <div className="flex justify-end gap-3">
         <Boton variante="secundario" onClick={alCerrar}>
           Volver

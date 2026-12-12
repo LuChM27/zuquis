@@ -368,6 +368,41 @@ def test_cliente_suelta_sus_ventas_y_se_lleva_sus_encargos(
     sano(db)
 
 
+def test_encargo_en_produccion_se_va_con_sus_movimientos_y_faltantes(
+    cliente, admin, carta, cliente_a, caja_abierta, db
+):
+    from tests.fixtures_encargos import estado
+
+    r = cliente.patch(
+        f"{API}/configuracion", headers=admin, json={"permitir_venta_sin_stock": True}
+    )
+    assert r.status_code == 200, r.text
+    base = carta["insumos"]["Base malteada venta"]
+    antes = stock(db, "insumo", base)
+    # 25 malteadas con 20 bases: 20 salen del lote y 5 quedan como faltante del encargo.
+    e = crear_encargo(
+        cliente,
+        admin,
+        {
+            "cliente_id": cliente_a["id"],
+            "descripcion": "Malteadas para el evento",
+            "fecha_entrega": "2026-10-16T17:00:00-05:00",
+            "items": [{"producto_id": carta["malteada"]["id"], "cantidad": "25"}],
+        },
+    ).json()
+    assert estado(cliente, admin, e, "en_produccion").status_code == 200
+    assert cuantos(db, "movimientos_inventario WHERE referencia_tipo = 'encargo_item'") > 0
+    assert cuantos(db, "faltantes_inventario WHERE referencia_tipo = 'encargo_item'") == 1
+
+    r = borrar_todo(cliente, admin, "clientes", cliente_a["id"], "Cliente A")
+    assert r.status_code == 204, r.text
+    assert cuantos(db, "encargos WHERE id = :e", e=e["id"]) == 0
+    assert cuantos(db, "movimientos_inventario WHERE referencia_tipo = 'encargo_item'") == 0
+    assert cuantos(db, "faltantes_inventario WHERE referencia_tipo = 'encargo_item'") == 0
+    assert stock(db, "insumo", base) == antes
+    sano(db)
+
+
 def vender_a_domicilio(cliente, admin, carta, metodos, domiciliario):
     r = vender(
         cliente,

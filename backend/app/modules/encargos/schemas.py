@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.modules.domicilios.schemas import DomicilioEntrada
 from app.modules.gastos.schemas import Fuente
+from app.modules.inventario.schemas import MermaEntrada
 from app.modules.ventas.schemas import PagoEntrada
 from app.shared.dinero import Cantidad, Pesos
 
@@ -109,6 +110,11 @@ class CancelacionEntrada(BaseModel):
     motivo: str | None = Field(default=None, max_length=200)
     metodo_pago_id: uuid.UUID | None = Field(
         default=None, description="Con qué se devuelve; por defecto, efectivo"
+    )
+    merma: list[MermaEntrada] | None = Field(
+        default=None,
+        description="Si ya pasó a producción: cuánto de cada insumo se perdió (el resto vuelve "
+        "al inventario). Sin lista, todo es merma",
     )
 
     @model_validator(mode="after")

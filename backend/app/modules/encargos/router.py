@@ -21,6 +21,8 @@ from app.modules.encargos.schemas import (
     Estado,
     GastoDecoracionEntrada,
 )
+from app.modules.inventario import merma_consumo
+from app.modules.inventario.schemas import ConsumoFila
 from app.shared.errores import ErrorNegocio, SinPermiso
 from app.shared.fechas import hoy
 from app.shared.paginacion import Pagina, ParamsPagina, RangoFechas
@@ -96,6 +98,16 @@ def ver_encargo(
     encargo_id: uuid.UUID, ctx: Contexto = Depends(lector), db: Session = Depends(obtener_db)
 ):
     return service.salida(db, ctx, service.obtener(db, ctx, encargo_id))
+
+
+@router.get("/encargos/{encargo_id}/consumo", response_model=list[ConsumoFila])
+def consumo_encargo(
+    encargo_id: uuid.UUID, ctx: Contexto = Depends(lector), db: Session = Depends(obtener_db)
+):
+    """Lo que salió del inventario al pasar a producción, para decidir qué es merma al
+    cancelar. Vacío si todavía no salió nada."""
+    encargo = service.obtener(db, ctx, encargo_id)
+    return merma_consumo.consumo(db, ctx.sede_id, service.referencias_consumo(encargo))
 
 
 @router.patch("/encargos/{encargo_id}", response_model=EncargoSalida)

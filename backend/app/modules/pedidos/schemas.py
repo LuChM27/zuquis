@@ -2,8 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.modules.inventario.schemas import MermaEntrada
 from app.modules.ventas.schemas import (
     AutorizacionEntrada,
     DescuentoEntrada,
@@ -30,7 +31,26 @@ class ItemsAgregar(BaseModel):
 
 class Quitar(BaseModel):
     motivo: str = Field(min_length=3, max_length=200)
-    destino: Destino = Field(description="Vuelve al inventario o se perdió (merma)")
+    destino: Destino | None = Field(
+        default=None, description="Atajo: todo vuelve al inventario o todo se perdió (merma)"
+    )
+    merma: list[MermaEntrada] | None = Field(
+        default=None,
+        description="Cuánto de cada insumo se perdió; el resto vuelve. Manda sobre `destino`",
+    )
+
+    @model_validator(mode="after")
+    def _uno_de_los_dos(self):
+        if self.destino is None and self.merma is None:
+            raise ValueError("Indica qué pasa con lo que ya salió del inventario.")
+        return self
+
+    @property
+    def destino_final(self) -> str:
+        """Lo que queda en el ítem: «merma» si algo se perdió, si no «inventario»."""
+        if self.merma is None:
+            return self.destino
+        return "merma" if any(f.cantidad > 0 for f in self.merma) else "inventario"
 
 
 class PedidoCobro(BaseModel):

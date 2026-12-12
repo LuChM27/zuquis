@@ -84,7 +84,7 @@ test('pedidos: de la mesa a la cocina, una adición, quitar y cobrar', async ({ 
   await detalle.getByRole('button', { name: `Quitar ${soda.nombre}` }).first().click()
   const quitar = page.getByRole('dialog', { name: `Quitar ${soda.nombre}` })
   await quitar.getByLabel('Motivo').fill('Se derramó')
-  await quitar.getByRole('radio', { name: /Se perdió \(merma\)/ }).check()
+  await quitar.getByRole('button', { name: 'Todo es merma' }).click()
   await quitar.getByRole('button', { name: 'Quitar producto' }).click()
   await expect(detalle.getByText(/Quitado: Se derramó · merma/)).toBeVisible()
 

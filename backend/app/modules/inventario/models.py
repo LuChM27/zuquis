@@ -30,6 +30,8 @@ MOTIVOS_MERMA = (
     "error_preparacion",
     "degustacion",
     "pedido_cancelado",
+    "encargo_cancelado",
+    "venta_anulada",
 )
 
 

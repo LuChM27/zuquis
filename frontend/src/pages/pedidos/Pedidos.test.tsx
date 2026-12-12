@@ -30,6 +30,8 @@ const RESPUESTAS: Record<string, unknown> = {
   'POST /api/v1/comandas/c1/avanzar': { ...COMANDA, estado: 'preparando' },
 }
 const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = []
+/** Cuántas veces más falla cada dirección (500) antes de responder bien. */
+const FALLAS: Record<string, number> = {}
 
 function sesion(permisos: string[]): Sesion {
   return {
@@ -49,6 +51,10 @@ function montar(elemento: React.ReactNode, ruta: string, permisos = ['pedidos.to
     vi.fn(async (url: string, init?: RequestInit) => {
       const metodo = init?.method ?? 'GET'
       llamadas.push({ metodo, url, cuerpo: init?.body ? JSON.parse(String(init.body)) : null })
+      if (FALLAS[url]) {
+        FALLAS[url] -= 1
+        return new Response(JSON.stringify({ detail: 'error' }), { status: 500 })
+      }
       const cuerpo = RESPUESTAS[`${metodo} ${url}`] ?? RESPUESTAS[url] ?? {}
       return new Response(JSON.stringify(cuerpo), { status: 200 })
     }),
@@ -62,7 +68,7 @@ function montar(elemento: React.ReactNode, ruta: string, permisos = ['pedidos.to
     { initialEntries: [ruta] },
   )
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextoSesion.Provider value={sesion(permisos)}>
         <ProveedorAvisos>
           <RouterProvider router={router} />
@@ -83,15 +89,52 @@ describe('Pedidos', () => {
     expect(within(tarjeta).getByText(/Comanda 1 · Preparando/)).toBeInTheDocument()
   })
 
-  it('quitar pide motivo y destino y lo manda como merma', async () => {
+  it('quitar pide motivo y cuánto se perdió de cada insumo', async () => {
+    RESPUESTAS['/api/v1/pedidos/ped1/items/i2/consumo'] = [
+      { tipo_item: 'insumo', item_id: 'jarabe', nombre: 'Jarabe', unidad: 'ml', cantidad: '50.0000', costo_total: 1500 },
+    ]
     montar(<Pedidos />, '/pedidos?abierto=ped1')
     await userEvent.click(await screen.findByRole('button', { name: 'Quitar Soda frutos rojos' }))
     const dialogo = await screen.findByRole('dialog')
     await userEvent.type(within(dialogo).getByLabelText('Motivo'), 'Se derramó')
-    await userEvent.click(within(dialogo).getByRole('radio', { name: /Se perdió \(merma\)/ }))
+    await userEvent.click(await within(dialogo).findByRole('button', { name: 'Todo es merma' }))
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Quitar producto' }))
     await waitFor(() => expect(llamadas.some((l) => l.url.endsWith('/items/i2/quitar'))).toBe(true))
-    expect(llamadas.find((l) => l.url.endsWith('/items/i2/quitar'))?.cuerpo).toEqual({ motivo: 'Se derramó', destino: 'merma' })
+    expect(llamadas.find((l) => l.url.endsWith('/items/i2/quitar'))?.cuerpo).toEqual({
+      motivo: 'Se derramó',
+      merma: [{ tipo_item: 'insumo', item_id: 'jarabe', cantidad: '50' }],
+    })
+  })
+
+  it('si no carga lo que salió del inventario, avisa y deja reintentar', async () => {
+    RESPUESTAS['/api/v1/pedidos/ped1/items/i2/consumo'] = []
+    FALLAS['/api/v1/pedidos/ped1/items/i2/consumo'] = 1
+    montar(<Pedidos />, '/pedidos?abierto=ped1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar Soda frutos rojos' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(await within(dialogo).findByText('No se pudo cargar lo que salió del inventario.')).toBeInTheDocument()
+    await userEvent.type(within(dialogo).getByLabelText('Motivo'), 'Se derramó')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Quitar producto' }))
+    expect(llamadas.some((l) => l.url.endsWith('/items/i2/quitar'))).toBe(false)
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument())
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Quitar producto' }))
+    await waitFor(() => expect(llamadas.some((l) => l.url.endsWith('/items/i2/quitar'))).toBe(true))
+    expect(llamadas.find((l) => l.url.endsWith('/items/i2/quitar'))?.cuerpo).toEqual({ motivo: 'Se derramó', destino: 'inventario' })
+  })
+
+  it('al volver a abrir la ventana, lee de nuevo lo que salió del inventario', async () => {
+    const ruta = '/api/v1/pedidos/ped1/items/i2/consumo'
+    RESPUESTAS[ruta] = [{ tipo_item: 'insumo', item_id: 'jarabe', nombre: 'Jarabe', unidad: 'ml', cantidad: '50.0000', costo_total: 1500 }]
+    montar(<Pedidos />, '/pedidos?abierto=ped1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar Soda frutos rojos' }))
+    expect(await within(await screen.findByRole('dialog')).findByText('Jarabe')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar' }))
+    RESPUESTAS[ruta] = [{ tipo_item: 'insumo', item_id: 'hielo', nombre: 'Hielo', unidad: 'g', cantidad: '100.0000', costo_total: 100 }]
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar Soda frutos rojos' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(await within(dialogo).findByText('Hielo')).toBeInTheDocument()
+    expect(within(dialogo).queryByText('Jarabe')).not.toBeInTheDocument()
   })
 
   it('sin permiso de vender no aparece Cobrar', async () => {

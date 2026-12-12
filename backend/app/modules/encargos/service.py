@@ -1,5 +1,9 @@
 """Encargos y abonos (#41, #42, RF-34 a RF-39, RN-19 a RN-23).
 
+Los insumos salen del inventario al pasar a «En producción» y cada ítem guarda lo que costó;
+al entregar, la venta usa ese costo y no descuenta otra vez. Si se cancela después, quien
+cancela decide qué fue merma y qué vuelve al inventario (spec 2026-12-12, §1 y §1b).
+
 El dinero de un encargo pasa por la caja en tres momentos: cada abono el día que se recibe
 (`abono`), el saldo al entregar (`saldo_encargo`) y, si se cancela, la devolución
 (`devolucion_abono`). La venta nace al entregar: ese día cuenta en ventas y utilidad (RN-20).
@@ -19,6 +23,7 @@ from app.modules.caja import service as caja
 from app.modules.carta.models import Producto
 from app.modules.clientes import service as clientes
 from app.modules.clientes.models import Cliente
+from app.modules.configuracion import service as configuracion
 from app.modules.configuracion.models import MetodoPago
 from app.modules.encargos.models import ACTIVOS, Encargo, EncargoAbono, EncargoItem
 from app.modules.encargos.schemas import (
@@ -38,6 +43,7 @@ from app.modules.encargos.schemas import (
 )
 from app.modules.gastos import service as gastos
 from app.modules.gastos.schemas import GastoCrear
+from app.modules.inventario import merma_consumo
 from app.modules.ventas import service as ventas
 from app.modules.ventas.models import Venta
 from app.shared.dinero import costo_linea
@@ -45,6 +51,7 @@ from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, zona
 from app.shared.paginacion import ParamsPagina, paginar
 
+REFERENCIA_ITEM = "encargo_item"
 EN_PRODUCCION = (
     "ENCARGO_EN_PRODUCCION",
     "El encargo ya pasó a producción; solo un administrador puede cancelarlo",
@@ -242,6 +249,8 @@ def cambiar_estado(db: Session, ctx: Contexto, encargo_id: uuid.UUID, estado: st
             mensaje = f"Un encargo {NOMBRES[encargo.estado]} no puede pasar a {NOMBRES[estado]}."
         raise Conflicto("TRANSICION_INVALIDA", mensaje, {"de": encargo.estado, "a": estado})
     antes = encargo.estado
+    if estado == "en_produccion":
+        _producir(db, ctx, encargo)
     encargo.estado = estado
     db.flush()
     auditar(
@@ -254,6 +263,44 @@ def cambiar_estado(db: Session, ctx: Contexto, encargo_id: uuid.UUID, estado: st
         despues={"estado": estado},
     )
     return encargo
+
+
+def _producir(db: Session, ctx: Contexto, encargo: Encargo) -> None:
+    """Saca del inventario lo de cada ítem de la carta y guarda su costo en el ítem. La
+    decoración y los detalles sin producto no mueven inventario."""
+    items = [i for i in encargo.items if i.producto_id]
+    if not items:
+        return
+    productos = {
+        p.id: p
+        for p in db.scalars(select(Producto).where(Producto.id.in_({i.producto_id for i in items})))
+    }
+    lineas = [
+        ventas._Linea(
+            cantidad=i.cantidad,
+            precio_unitario=i.precio,
+            producto=productos[i.producto_id],
+            modificadores=[],
+            precios_mods=[],
+            bruto=costo_linea(i.cantidad, Decimal(i.precio)),
+            descuento=0,
+        )
+        for i in items
+    ]
+    ventas.consumir_lineas(
+        db,
+        ctx,
+        lineas,
+        [(REFERENCIA_ITEM, i.id) for i in items],
+        configuracion.valor(db, ctx.sede_id, "permitir_venta_sin_stock"),
+    )
+    for item, linea in zip(items, lineas, strict=True):
+        item.costo_total = linea.costo
+
+
+def referencias_consumo(encargo: Encargo) -> list[tuple[str, uuid.UUID]]:
+    """Los ítems que ya sacaron inventario (al pasar a producción)."""
+    return [(REFERENCIA_ITEM, i.id) for i in encargo.items if i.costo_total is not None]
 
 
 # --- Abonos (RN-19, RN-20) ------------------------------------------------------------------
@@ -421,6 +468,17 @@ def cancelar(
             motivo=f"Devolución de abono del encargo {encargo.numero}",
         )
     antes = encargo.estado
+    if referencias := referencias_consumo(encargo):
+        merma_consumo.resolver_consumo(
+            db,
+            ctx,
+            referencias,
+            merma_consumo.desde_entrada(datos.merma)
+            if datos.merma is not None
+            else merma_consumo.todo(db, referencias),
+            "encargo_cancelado",
+            f"Encargo {encargo.numero} cancelado",
+        )
     encargo.estado = "cancelado"
     encargo.decision_cancelacion = decision
     encargo.monto_devuelto = devuelto

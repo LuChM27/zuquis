@@ -340,7 +340,7 @@ Toda operación que mueve dinero o inventario se ejecuta en **una sola transacci
 
 - **RN-19** La suma de abonos no puede superar el total del encargo.
 - **RN-20** Cada abono entra como movimiento abono en la caja abierta. En los reportes de caja cuenta como ingreso de dinero el día que se recibe; en los de ventas y utilidad cuenta el día que se entrega el encargo.
-- **RN-21** Al entregar, se cobra el saldo, se crea la venta asociada y se descuenta el inventario. Los abonos previos quedan aplicados a esa venta.
+- **RN-21** Al pasar a «En producción» se descuenta del inventario lo de cada ítem de la carta y cada ítem guarda su costo. Al entregar, se cobra el saldo y se crea la venta asociada con esos costos, sin descontar otra vez (los encargos que ya estaban en producción antes de esta regla descuentan al entregar). Los abonos previos quedan aplicados a esa venta. Si se cancela después de pasar a producción, quien cancela decide por cada insumo cuánto fue merma y cuánto vuelve al inventario (por defecto, todo es merma).
 - **RN-22** Al cancelar, la opción por defecto es devolver el total del abono. Solo un administrador puede elegir, como excepción, devolver parcial o retener, con motivo obligatorio. Lo devuelto sale de la caja abierta como devolucion_abono. Lo retenido se reporta como ingreso por cancelación, aparte de las ventas, y no suma en ventas ni en utilidad por producto.
 - **RN-23** Un encargo en estado en produccion ya no se puede editar. Si alguien lo intenta, el sistema le informa que el encargo está en producción y que solo un administrador puede cancelarlo.
 

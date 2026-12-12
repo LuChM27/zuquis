@@ -95,6 +95,8 @@ class EncargoItem(Base, Operativo):
     orden: Mapped[int] = mapped_column(default=0)
     decoracion: Mapped[str | None] = mapped_column(String(200))
     decoracion_precio: Mapped[int | None] = mapped_column(MontoPesos())
+    # Lo que costó lo que salió del inventario al pasar a producción; nulo = aún no salió nada.
+    costo_total: Mapped[int | None] = mapped_column(MontoPesos())
 
     encargo: Mapped[Encargo] = relationship(back_populates="items")
 

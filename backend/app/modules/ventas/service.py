@@ -28,7 +28,7 @@ from app.modules.configuracion.models import MetodoPago
 from app.modules.domicilios import service as domicilios
 from app.modules.domicilios.schemas import DomicilioEntrada
 from app.modules.encargos.models import Encargo, EncargoItem
-from app.modules.inventario import motor
+from app.modules.inventario import merma_consumo, motor
 from app.modules.inventario.models import Insumo
 from app.modules.pedidos.models import Pedido
 from app.modules.produccion.service import cantidades_por_insumo
@@ -553,6 +553,7 @@ def crear_de_encargo(
                 bruto=costo_linea(i.cantidad, Decimal(i.precio)),
                 descuento=0,
                 descripcion=i.descripcion,
+                costo=i.costo_total or 0,
             )
         )
         # La decoración va en su propia línea, sin producto: se cobra pero no mueve inventario.
@@ -581,6 +582,9 @@ def crear_de_encargo(
         cliente_id=encargo.cliente_id,
         valor_domicilio=valor_domicilio,
         abonos_aplicados=abonado,
+        # Lo de la carta ya salió al pasar a producción; los encargos anteriores a esa regla
+        # (sin costo guardado) descuentan ahora.
+        consumir=any(i.producto_id and i.costo_total is None for i in items),
     )
     _movimientos_caja(db, ctx, venta, pagos, {"saldo_encargo": saldo, "domicilio": valor_domicilio})
     if domicilio is not None:
@@ -673,7 +677,7 @@ def crear_de_pedido(db: Session, ctx: Contexto, pedido: "Pedido", datos: "Pedido
     return venta
 
 
-def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str) -> Venta:
+def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str, merma=None) -> Venta:
     """RF-15: la venta no se borra. El inventario vuelve a los mismos lotes con su costo original
     (RN-12) y el dinero sale de la caja abierta hoy, aunque la venta sea de una caja ya cerrada
     (RN-03). El número no se reutiliza (RN-04)."""
@@ -681,7 +685,18 @@ def anular(db: Session, ctx: Contexto, venta_id: uuid.UUID, motivo: str) -> Vent
     if venta.estado == "anulada":
         raise Conflicto("YA_ANULADO", "Esta venta ya se anuló.")
     caja.requerir_caja(db, ctx, "anular la venta (el dinero se devuelve desde la caja)")
-    motor.reversar(db, ctx, "venta", venta.id)
+    if merma is None:
+        motor.reversar(db, ctx, "venta", venta.id)
+    else:
+        # Lo indicado como perdido queda de merma y el resto vuelve a sus lotes (spec §1b).
+        merma_consumo.resolver_consumo(
+            db,
+            ctx,
+            [("venta", venta.id)],
+            merma_consumo.desde_entrada(merma),
+            "venta_anulada",
+            f"Venta {venta.numero} anulada: {motivo}",
+        )
     caja.reversar(db, ctx, "venta", venta.id, f"Anulación de la venta {venta.numero}: {motivo}")
     domicilios.cancelar_de_venta(db, venta.id)
     # Si venía de un encargo, vuelve a estar listo para entregar; sus abonos siguen vigentes.

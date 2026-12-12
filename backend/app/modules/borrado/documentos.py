@@ -210,6 +210,11 @@ def _items_pedido(c: Conjunto):
     return select(pi.c.id).where(en(pi.c.pedido_id, c.pedidos))
 
 
+def _items_encargo(c: Conjunto):
+    ei = _t("encargo_items")
+    return select(ei.c.id).where(en(ei.c.encargo_id, c.encargos))
+
+
 def _abonos(c: Conjunto):
     ab = _t("encargo_abonos")
     return select(ab.c.id).where(en(ab.c.encargo_id, c.encargos))
@@ -228,6 +233,7 @@ def _inventario(c: Conjunto, lotes: set[uuid.UUID]) -> ColumnElement:
     return or_(
         _ref(mi, "venta", c.ventas),
         _ref(mi, "pedido_item", _items_pedido(c)),
+        _ref(mi, "encargo_item", _items_encargo(c)),
         _ref(mi, "compra", c.compras),
         _ref(mi, "produccion", c.producciones),
         en(mi.c.lote_id, lotes),
