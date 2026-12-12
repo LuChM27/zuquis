@@ -19,6 +19,7 @@ cada compra) y no ofrece una forma rápida de cargar datos maestros.
 3. **«Exigir costo al ingresar inventario»** en Configuración, apagado por defecto: sin él, el
    costo de una compra o de un ajuste puede quedar vacío.
 4. **Encargos: los insumos se descuentan al pasar a «En producción»**, no al entregar.
+5. **Clientes con número consecutivo** y búsqueda por cualquier dato.
 
 ## No objetivos
 
@@ -27,8 +28,6 @@ cada compra) y no ofrece una forma rápida de cargar datos maestros.
 - Importar usuarios, roles, sedes, métodos de pago, unidades o categorías de gasto.
 - Borrar desde el Excel: lo que no está en el archivo no se toca.
 - Exportar los datos actuales en el formato de la plantilla (se puede pedir después).
-- Costo aproximado para adiciones: siguen en $0 si no tienen receta (decisión del constructor,
-  ver «Decisiones mías»).
 
 ## Anti-objetivos
 
@@ -91,7 +90,9 @@ que entra a costo y utilidad, nunca qué insumos salen. Si el producto tiene rec
 insumos se ingresaron sin costo (sección 3), el costo de la receta da $0 y el negocio puede
 elegir «aproximado» en ese producto.
 
-Las adiciones de la línea suman su propio costo como hoy.
+Las **adiciones** tienen las mismas dos columnas (`modificadores.costo_aproximado`,
+`modificadores.usar_costo`) y la misma regla, con su receta en vez de lotes. En el formulario de
+la adición van los mismos dos campos.
 
 Pantalla: en el formulario del producto (Carta), un campo «Costo aproximado» (pesos, opcional)
 y una opción de dos valores «Costo para las cuentas: Según la receta / Aproximado». La segunda
@@ -124,8 +125,8 @@ Configuración → «Negocio y sedes» → pestaña nueva **«Importar datos»**
 1. **Reglas** (texto fijo, siempre visible):
    - Se importa: categorías, productos, adiciones, insumos con sus presentaciones, recetas,
      clientes y proveedores. No se importan ventas, compras, stock ni otros movimientos.
-   - Cada fila se reconoce por el nombre (clientes: por teléfono si lo tiene, si no por el
-     nombre). Si ya existe, se **actualiza** con lo que diga el Excel; si no, se crea.
+   - Cada fila se reconoce por el nombre (clientes: por número si lo tiene, si no por teléfono,
+     si no por nombre). Si ya existe, se **actualiza** con lo que diga el Excel; si no, se crea.
    - Lo que no está en el Excel no se toca. **Nunca se borra nada.**
    - Una celda vacía en una columna opcional deja el valor que ya tenía. En las columnas de
      listas (adiciones de un producto, insumos de un proveedor), una celda escrita reemplaza la
@@ -156,9 +157,19 @@ pantalla y qué va en cada columna.
 | Presentaciones | **Insumo**, **Nombre** (ej. «Bulto 50 kg»), **Equivale a** (cantidad en la unidad del insumo) |
 | Proveedores | **Nombre**, NIT o cédula, Teléfono, Email, Insumos que vende (nombres separados por coma) |
 | Productos | **Categoría**, **Nombre**, **Tipo** (lista: Preparado / Por lote), **Precio**, Costo aproximado, Costo para las cuentas (lista: Según la receta / Aproximado), Stock mínimo, Días de vida útil, Disponible (Sí/No), Adiciones (nombres separados por coma) |
-| Adiciones | **Nombre**, **Precio** |
-| Recetas | **Producto o adición**, **Rinde** (unidades), **Insumo**, **Cantidad** (en la unidad del insumo). Una fila por insumo; las filas con el mismo producto forman una receta. |
-| Clientes | **Nombre**, Teléfono, Dirección, Notas, Autoriza datos (Sí/No) |
+| Adiciones | **Nombre**, **Precio**, Costo aproximado, Costo para las cuentas (lista) |
+| Recetas | **Producto o adición**, Rinde (unidades), **Insumo**, **Cantidad** (en la unidad del insumo). Ver «Cómo se leen las recetas». |
+| Clientes | Número, **Nombre**, Teléfono, Dirección, Notas, Autoriza datos (Sí/No) |
+
+### Cómo se leen las recetas
+
+Una fila por insumo, sin límite de filas ni de insumos por receta: un producto con 2 insumos
+ocupa 2 filas y uno con 25 ocupa 25. Todas las filas con el mismo «Producto o adición» forman
+su receta, aunque no estén seguidas. «Rinde» basta en la primera fila del producto (vacío en
+las demás); si dos filas del mismo producto dicen rindes distintos, es error. Sin «Rinde» en
+ninguna fila, vale 1. El mismo insumo dos veces en una receta es error. Si un producto aparece
+en la hoja, su receta queda **exactamente** con esas filas (nueva versión si cambió); un
+producto que no aparece conserva su receta.
 
 Las listas desplegables se generan con los valores del momento de la descarga (unidades,
 categorías existentes); un nombre nuevo escrito a mano también vale si está en su hoja.
@@ -203,6 +214,15 @@ crea versión nueva («queda igual» en el resumen).
 Módulo nuevo `backend/app/modules/importar/` (router, lector de la plantilla, validación,
 aplicación). Registra una entrada de auditoría «importar» con las cifras.
 
+## 5. Clientes: número y búsqueda
+
+- Columna nueva `clientes.numero` (entero, único por sede), asignada con el consecutivo de la
+  sede como los encargos (`ventas.siguiente_numero(db, sede_id, "cliente")`). La migración
+  numera los clientes existentes por fecha de creación y deja el consecutivo en el siguiente.
+- El número se muestra en la lista, la ficha y el buscador de clientes («#12 María Pérez»).
+- La búsqueda (`clientes.service.listar`, y el buscador de encargos y domicilios que la usa)
+  encuentra por nombre, teléfono, dirección, notas o número, ignorando mayúsculas y tildes.
+
 ## Pruebas
 
 - Backend: un archivo con todas las hojas crea todo; el mismo archivo otra vez solo «queda
@@ -218,10 +238,9 @@ aplicación). Registra una entrada de auditoría «importar» con las cifras.
 
 ## Decisiones mías (revisables)
 
-- Clientes se reconocen por teléfono cuando lo tienen, porque dos clientes con el mismo nombre
-  son comunes; sin teléfono, por nombre.
+- Clientes en la importación: por número, luego teléfono, luego nombre, porque dos clientes con
+  el mismo nombre son comunes.
 - Celda vacía en columna opcional = conservar lo que había, no borrarlo.
-- Costo aproximado solo para productos, no adiciones.
 - Compra sin costo con el interruptor apagado usa el último costo del insumo antes que $0.
 - La importación vive en Configuración y exige `config.editar`.
 - Tamaño máximo del archivo: 5 MB.
@@ -229,4 +248,4 @@ aplicación). Registra una entrada de auditoría «importar» con las cifras.
 ## Queda al constructor
 
 Nombres internos, estilos de la pantalla según los mockups y componentes existentes, orden de
-los PR (sugerido: encargos, costos, importar), textos exactos de ayuda dentro del tono actual.
+los PR (sugerido: encargos, costos, clientes, importar), textos exactos de ayuda dentro del tono actual.
