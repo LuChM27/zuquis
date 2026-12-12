@@ -3,6 +3,7 @@ import { dec } from '../lib/decimal'
 import type { ConsumoFila, MermaEntrada } from '../lib/tipos'
 import { cantidadLegible } from '../lib/unidades'
 import { Boton } from './ui'
+import type { useConsumo } from './usarConsumo'
 
 /** Texto de un número sin ceros de sobra: 500.0000 → "500". */
 const limpio = (valor: string) => dec(valor).toString()
@@ -11,6 +12,20 @@ function leer(texto: string): ReturnType<typeof dec> | null {
   const t = texto.trim().replace(',', '.')
   if (!/^\d+(\.\d+)?$/.test(t)) return null
   return dec(t)
+}
+
+/** Qué decir mientras carga o si no se pudo cargar; null cuando ya está. */
+export function EstadoConsumo({ consumo }: { consumo: ReturnType<typeof useConsumo> }) {
+  if (consumo.isLoading) return <p className="text-sm text-cafe-medio">Cargando lo que salió del inventario…</p>
+  if (!consumo.isError) return null
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-peligro-texto">
+      <span>No se pudo cargar lo que salió del inventario.</span>
+      <Boton type="button" variante="secundario" onClick={() => void consumo.refetch()} disabled={consumo.isFetching}>
+        {consumo.isFetching ? 'Cargando…' : 'Reintentar'}
+      </Boton>
+    </div>
+  )
 }
 
 /** «¿Qué pasa con lo que ya salió del inventario?»: por cada insumo, cuánto fue merma; el resto

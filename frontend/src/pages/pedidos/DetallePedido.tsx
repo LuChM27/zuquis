@@ -1,20 +1,20 @@
-import { DestinoConsumo } from '../../components/DestinoConsumo'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useSesion } from '../../auth/contexto'
 import { BotonImprimir } from '../../components/BotonImprimir'
+import { DestinoConsumo, EstadoConsumo } from '../../components/DestinoConsumo'
 import { Dialogo } from '../../components/Dialogo'
 import { Aviso } from '../../components/formulario'
 import { Boton, Campo } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
+import { useConsumo } from '../../components/usarConsumo'
 import { api, ErrorApi } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { pesos } from '../../lib/formato'
 import { ETIQUETA_ESTADO_COMANDA, type Pedido, type PedidoItem } from '../../lib/pedidos'
-import type { ConsumoFila, MermaEntrada } from '../../lib/tipos'
-
+import type { MermaEntrada } from '../../lib/tipos'
 
 /** Qué se quita: un producto, o el pedido entero (cancelar). */
 type Quitando = { tipo: 'item'; item: PedidoItem } | { tipo: 'pedido' }
@@ -144,7 +144,7 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
   const [intento, setIntento] = useState(false)
   const esPedido = quitando.tipo === 'pedido'
   const rutaConsumo = esPedido ? `/pedidos/${pedido.id}/consumo` : `/pedidos/${pedido.id}/items/${quitando.item.id}/consumo`
-  const consumo = useQuery({ queryKey: ['consumo', rutaConsumo], queryFn: () => api<ConsumoFila[]>(rutaConsumo) })
+  const consumo = useConsumo(rutaConsumo)
   const sinConsumo = consumo.data?.length === 0
   const quitar = useMutation({
     mutationFn: () =>
@@ -163,8 +163,8 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
     onError: (e) => avisar(e instanceof ErrorApi ? e.message : 'No se pudo quitar. Intenta de nuevo.', 'error'),
   })
   const errorMotivo = motivo.trim().length < 3 ? 'Escribe por qué se quita (al menos 3 letras).' : undefined
-  const errorDestino =
-    consumo.isPending ? 'Cargando lo que salió del inventario…' : !sinConsumo && merma === null ? 'Indica cuánto se perdió de cada insumo, o usa un atajo.' : undefined
+  // Sin la lista no se sabe qué decidir: mientras carga o si falló, EstadoConsumo lo dice.
+  const errorDestino = !consumo.data ? undefined : !sinConsumo && merma === null ? 'Indica cuánto se perdió de cada insumo, o usa un atajo.' : undefined
   const titulo = esPedido ? `Cancelar el pedido ${pedido.numero} · ${pedido.identificacion}` : `Quitar ${quitando.item.producto}`
 
   return (
@@ -174,11 +174,12 @@ function DialogoQuitar({ pedido, quitando, alCerrar, alTerminar }: { pedido: Ped
         onSubmit={(e) => {
           e.preventDefault()
           setIntento(true)
-          if (!errorMotivo && !errorDestino) quitar.mutate()
+          if (consumo.data && !errorMotivo && !errorDestino) quitar.mutate()
         }}
       >
         <Campo etiqueta="Motivo" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} error={intento ? errorMotivo : undefined} />
         <div>
+          <EstadoConsumo consumo={consumo} />
           {consumo.data && <DestinoConsumo filas={consumo.data} inicial={null} alCambiar={setMerma} />}
           {intento && errorDestino && <p className="mt-1.5 text-sm text-peligro-texto">{errorDestino}</p>}
         </div>
