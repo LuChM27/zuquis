@@ -70,6 +70,15 @@ describe('Importar datos', () => {
     expect(screen.getByRole('button', { name: 'Importar' })).toBeEnabled()
   })
 
+  it('se puede volver a elegir el mismo archivo después de corregirlo', async () => {
+    montar(CON_ERRORES)
+    const entrada = screen.getByLabelText('Archivo de Excel (.xlsx)')
+    await userEvent.upload(entrada, archivo())
+    await screen.findByText(/Recetas, fila 14/)
+    // Sin limpiar el campo, el navegador no avisa al elegir otra vez el mismo archivo.
+    expect(entrada).toHaveValue('')
+  })
+
   it('con errores los lista y no deja importar', async () => {
     montar(CON_ERRORES)
     await userEvent.upload(screen.getByLabelText('Archivo de Excel (.xlsx)'), archivo())

@@ -20,6 +20,12 @@ from app.modules.importar.hojas import HOJAS, MARCA_EJEMPLO, Columna, Hoja
 from app.shared.dinero import ESCALA_CANTIDAD
 from app.shared.errores import ErrorNegocio
 
+# Topes de lo que aceptan las columnas de la base: un número más grande es error de fila, no un
+# 500 al guardar.
+MAX_PESOS = 10**12
+MAX_ENTERO = 2**31 - 1
+MAX_CANTIDAD = Decimal(10) ** 14
+
 SI = {"si", "s", "x", "true", "verdadero", "1"}
 NO = {"no", "n", "false", "falso", "0"}
 
@@ -79,6 +85,8 @@ def _numero(valor: Any, decimal_con_punto: bool) -> Decimal:
     texto = str(valor).strip().replace("$", "").replace(" ", "").replace(" ", "")
     if not re.fullmatch(r"-?[\d.,]+", texto) or not re.search(r"\d", texto):
         raise ValueError
+    # «17.000» y «50.000» son miles; en cantidades «0.250» y «1.5» son decimales.
+    miles_con_punto = r"-?[1-9]\d{0,2}(\.\d{3})+" if decimal_con_punto else r"-?\d{1,3}(\.\d{3})+"
     if "," in texto and "." in texto:
         # Formato colombiano: punto de miles y coma decimal.
         texto = texto.replace(".", "").replace(",", ".")
@@ -88,9 +96,7 @@ def _numero(valor: Any, decimal_con_punto: bool) -> Decimal:
             texto = texto.replace(",", "")
         else:
             texto = texto.replace(",", ".")
-    elif texto.count(".") > 1 or (
-        not decimal_con_punto and re.fullmatch(r"-?\d{1,3}(\.\d{3})+", texto)
-    ):
+    elif texto.count(".") > 1 or re.fullmatch(miles_con_punto, texto):
         texto = texto.replace(".", "")
     try:
         return Decimal(texto)
@@ -117,6 +123,8 @@ def _convertir(columna: Columna, valor: Any) -> Any:
                 raise ValueError(f'«{titulo}» debe ser un número sin decimales y dice "{crudo}".')
             if numero < 0:
                 raise ValueError(f"«{titulo}» no puede ser negativo.")
+            if numero > (MAX_PESOS if columna.tipo == "pesos" else MAX_ENTERO):
+                raise ValueError(f"«{titulo}» es demasiado grande.")
             return int(numero)
         case "cantidad":
             try:
@@ -125,6 +133,8 @@ def _convertir(columna: Columna, valor: Any) -> Any:
                 raise ValueError(f'«{titulo}» debe ser un número y dice "{crudo}".') from None
             if numero < 0:
                 raise ValueError(f"«{titulo}» no puede ser negativo.")
+            if numero >= MAX_CANTIDAD:
+                raise ValueError(f"«{titulo}» es demasiado grande.")
             if numero != numero.quantize(ESCALA_CANTIDAD):
                 raise ValueError(f"«{titulo}» admite hasta 4 decimales.")
             return numero.quantize(ESCALA_CANTIDAD)
@@ -144,7 +154,8 @@ def _convertir(columna: Columna, valor: Any) -> Any:
             opciones = " o ".join(columna.opciones)
             raise ValueError(f'«{titulo}» debe ser {opciones} y dice "{crudo}".')
         case "nombres":
-            return [n.strip() for n in re.split(r"[,;]", crudo) if n.strip()]
+            # Una celda con solo comas no es una lista vacía: se toma como vacía (no se toca).
+            return [n.strip() for n in re.split(r"[,;]", crudo) if n.strip()] or None
     raise AssertionError(columna.tipo)
 
 
@@ -204,6 +215,10 @@ def leer(contenido: bytes) -> dict[str, list[Fila]]:
         for hoja in HOJAS:
             if hoja.nombre not in libro.sheetnames:
                 raise _no_es_plantilla(f"la hoja «{hoja.nombre}»")
+            # En modo de solo lectura las filas se cortan donde dice <dimension>, que algunos
+            # programas guardan desactualizada: se vuelve a calcular leyendo la hoja.
+            libro[hoja.nombre].reset_dimensions()
+            libro_formulas[hoja.nombre].reset_dimensions()
             encabezado = next(libro[hoja.nombre].iter_rows(max_row=1, values_only=True), ())
             encabezado = [_texto(v) if v is not None else "" for v in encabezado]
             for posicion, columna in enumerate(hoja.columnas):

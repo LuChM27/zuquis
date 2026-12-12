@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, FileSpreadsheet } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Aviso } from '../../components/formulario'
 import { Boton, Tarjeta, TituloTarjeta } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
@@ -53,7 +53,6 @@ function formulario(archivo: File): FormData {
 export function Importar() {
   const { avisar } = useAvisos()
   const consultas = useQueryClient()
-  const entrada = useRef<HTMLInputElement>(null)
   const [archivo, setArchivo] = useState<{ archivo: File; clave: string } | null>(null)
   const [revision, setRevision] = useState<RevisionImportacion | null>(null)
   const [estado, setEstado] = useState<'libre' | 'revisando' | 'importando' | 'descargando'>('libre')
@@ -111,7 +110,6 @@ export function Importar() {
       await consultas.invalidateQueries()
       setRevision(null)
       setArchivo(null)
-      if (entrada.current) entrada.current.value = ''
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'IMPORTACION_CON_ERRORES') {
         setRevision(e.detalle as unknown as RevisionImportacion)
@@ -152,12 +150,16 @@ export function Importar() {
           <span className="font-medium">Archivo de Excel (.xlsx)</span>
           <span className="text-sm text-cafe-medio">{archivo ? archivo.archivo.name : 'Elige la plantilla llena. Máximo 5 MB.'}</span>
           <input
-            ref={entrada}
             type="file"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             aria-label="Archivo de Excel (.xlsx)"
-            onChange={(e) => revisar(e.target.files?.[0])}
+            onChange={(e) => {
+              const elegido = e.target.files?.[0]
+              // Se limpia para que elegir otra vez el mismo archivo (ya corregido) lo revise de nuevo.
+              e.target.value = ''
+              void revisar(elegido)
+            }}
             disabled={estado === 'revisando' || estado === 'importando'}
           />
         </label>

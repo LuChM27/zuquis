@@ -10,11 +10,11 @@ from app.core.db import obtener_db
 from app.core.deps import Contexto, requiere
 from app.core.idempotencia import Idempotencia
 from app.modules.importar.aplicar import aplicar
-from app.modules.importar.lector import leer
+from app.modules.importar.lector import Fila, leer
 from app.modules.importar.plantilla import generar_plantilla
 from app.modules.importar.revision import revisar
 from app.modules.importar.schemas import RevisionSalida
-from app.shared.errores import ErrorNegocio
+from app.shared.errores import ErrorNegocio, SinPermiso
 
 router = APIRouter(prefix="/importar", tags=["Importar"])
 
@@ -34,9 +34,31 @@ def descargar_plantilla(
     )
 
 
-async def _contenido(archivo: UploadFile) -> bytes:
+# Cada hoja con filas pide el permiso de la pantalla que edita lo mismo.
+PERMISO_POR_HOJA = {
+    "Categorías": "carta.editar",
+    "Insumos": "insumos.gestionar",
+    "Presentaciones": "insumos.gestionar",
+    "Proveedores": "proveedores.gestionar",
+    "Adiciones": "carta.editar",
+    "Productos": "carta.editar",
+    "Recetas": "recetas.editar",
+    "Clientes": "clientes.gestionar",
+}
+
+
+def _leer_con_permisos(ctx: Contexto, contenido: bytes) -> dict[str, list[Fila]]:
+    hojas = leer(contenido)
+    for hoja, filas in hojas.items():
+        permiso = PERMISO_POR_HOJA[hoja]
+        if filas and not ctx.puede(permiso):
+            raise SinPermiso(permiso)
+    return hojas
+
+
+def _contenido(archivo: UploadFile) -> bytes:
     # Un byte de más para saber si pasa del límite sin leer archivos enormes enteros.
-    contenido = await archivo.read(MAX_BYTES + 1)
+    contenido = archivo.file.read(MAX_BYTES + 1)
     if len(contenido) > MAX_BYTES:
         raise ErrorNegocio(
             "ARCHIVO_GRANDE",
@@ -47,18 +69,19 @@ async def _contenido(archivo: UploadFile) -> bytes:
 
 
 @router.post("/revisar", response_model=RevisionSalida)
-async def revisar_archivo(
+def revisar_archivo(
     archivo: UploadFile = File(...),
     ctx: Contexto = Depends(editor),
     db: Session = Depends(obtener_db),
 ) -> RevisionSalida:
-    """Resumen por hoja y errores por fila, sin guardar nada."""
-    plan = revisar(db, ctx, leer(await _contenido(archivo)))
+    """Resumen por hoja y errores por fila, sin guardar nada. Rutas `def` (no async): FastAPI
+    las corre en otro hilo y leer un archivo grande no detiene la caja ni los pedidos."""
+    plan = revisar(db, ctx, _leer_con_permisos(ctx, _contenido(archivo)))
     return RevisionSalida(resumen=plan.resumen, errores=plan.errores)
 
 
 @router.post("/aplicar", response_model=RevisionSalida)
-async def aplicar_archivo(
+def aplicar_archivo(
     request: Request,
     archivo: UploadFile = File(...),
     clave: str | None = Header(default=None, alias="Idempotency-Key", max_length=100),
@@ -71,7 +94,8 @@ async def aplicar_archivo(
         raise ErrorNegocio(
             "IDEMPOTENCIA_REQUERIDA", "Falta el encabezado Idempotency-Key.", status=400
         )
-    contenido = await _contenido(archivo)
+    contenido = _contenido(archivo)
+    hojas = _leer_con_permisos(ctx, contenido)
     # El separador del multipart cambia en cada envío: la clave se ata al archivo, no al cuerpo
     # (por eso no se usa la dependencia `idempotencia`, que además leería el cuerpo otra vez).
     idem = Idempotencia(
@@ -81,7 +105,7 @@ async def aplicar_archivo(
     )
     if (previa := idem.iniciar(db, ctx)) is not None:
         return previa
-    plan = revisar(db, ctx, leer(contenido))
+    plan = revisar(db, ctx, hojas)
     if plan.errores:
         salida = RevisionSalida(resumen=plan.resumen, errores=plan.errores)
         raise ErrorNegocio(

@@ -326,12 +326,6 @@ class Revision:
             return None
         return {"costo_aproximado": aproximado, "usar_costo": usar}
 
-    def _precio(self, hoja: str, fila: Fila) -> bool:
-        if fila.valores["Precio"] <= 0:
-            self.error(hoja, fila.numero, "«Precio» debe ser mayor que 0.")
-            return False
-        return True
-
     def adiciones_(self) -> None:
         hoja, vistos = "Adiciones", {}
         for fila in self.filas(hoja):
@@ -346,7 +340,7 @@ class Revision:
             if existente is None:
                 self.adiciones.agregar(nombre)
             costo = self._costo(hoja, fila, existente)
-            if costo is None or not self._precio(hoja, fila):
+            if costo is None:
                 continue
             datos = self.cambios(existente, {"precio": v["Precio"]} | costo)
             if existente is None:
@@ -375,7 +369,7 @@ class Revision:
                 )
                 continue
             costo = self._costo(hoja, fila, existente)
-            if costo is None or not self._precio(hoja, fila):
+            if costo is None:
                 continue
             if v["Días de vida útil"] is not None and v["Días de vida útil"] > 365:
                 self.error(hoja, fila.numero, "«Días de vida útil» va de 0 a 365.")
@@ -519,11 +513,12 @@ class Revision:
             )
         )
         por_numero = {c.numero: c for c in todos}
-        por_telefono: dict[str, Cliente] = {}
+        # Un teléfono puede ser de varias personas (se permite repetirlo): se guardan todas.
+        por_telefono: dict[str, list[Cliente]] = {}
         por_nombre: dict[str, list[Cliente]] = {}
         for c in todos:
             if c.telefono and c.activo:
-                por_telefono.setdefault(c.telefono, c)
+                por_telefono.setdefault(c.telefono, []).append(c)
             por_nombre.setdefault(normalizar(c.nombre), []).append(c)
         vistos: dict[Any, int] = {}
         for fila in filas:
@@ -545,7 +540,20 @@ class Revision:
                     )
                     continue
             elif telefono is not None and telefono in por_telefono:
-                existente = por_telefono[telefono]
+                con_telefono = por_telefono[telefono]
+                if len(con_telefono) > 1:
+                    con_telefono = [
+                        c for c in con_telefono if normalizar(c.nombre) == normalizar(v["Nombre"])
+                    ]
+                if len(con_telefono) != 1:
+                    self.error(
+                        hoja,
+                        fila.numero,
+                        f"Varios clientes tienen el teléfono {telefono}: escribe el número del "
+                        "cliente para saber cuál es.",
+                    )
+                    continue
+                existente = con_telefono[0]
             else:
                 iguales = por_nombre.get(normalizar(v["Nombre"]), [])
                 if telefono is not None:
