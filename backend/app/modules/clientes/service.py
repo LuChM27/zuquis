@@ -121,7 +121,7 @@ def _filtro_busqueda(q: str):
     «#12» busca solo el número 12; «12» busca el número y lo demás."""
     texto = q.strip()
     sin_numeral = texto.removeprefix("#").strip()
-    numero = int(sin_numeral) if sin_numeral.isdigit() and len(sin_numeral) <= 9 else None
+    numero = int(sin_numeral) if re.fullmatch(r"[0-9]{1,9}", sin_numeral) else None
     if texto.startswith("#") and numero is not None:
         return Cliente.numero == numero
     filtros = [buscar(texto, Cliente.nombre, Cliente.direccion, Cliente.notas)]

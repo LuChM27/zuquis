@@ -158,3 +158,8 @@ def test_busca_sin_tildes(cliente, admin):
     post(cliente, admin, "/clientes", {"nombre": "Ángela Ruiz"})
     assert _buscar(cliente, admin, "angela") == ["Ángela Ruiz"]
     assert _buscar(cliente, admin, "ÁNGELA") == ["Ángela Ruiz"]
+
+
+@pytest.mark.parametrize("q", ["²", "#①", "١٢"])
+def test_buscar_con_digitos_raros_no_falla(cliente, admin, cliente_a, q):
+    assert _buscar(cliente, admin, q) == []
