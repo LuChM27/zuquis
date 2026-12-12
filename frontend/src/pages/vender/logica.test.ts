@@ -25,14 +25,19 @@ const metodos = [
 
 describe('estado de la tarjeta de producto', () => {
   it('muestra las unidades en vitrina en verde, o en rojo en el mínimo', () => {
-    expect(estadoProducto(base)).toEqual({ texto: '12 en vitrina', tono: 'bien', vendible: true })
-    expect(estadoProducto({ ...base, stock: '3.0000' }).tono).toBe('bajo')
+    expect(estadoProducto(base, false)).toEqual({ texto: '12 en vitrina', tono: 'bien', vendible: true })
+    expect(estadoProducto({ ...base, stock: '3.0000' }, false).tono).toBe('bajo')
   })
 
-  it('un preparado sin receta o un producto agotado no se puede vender', () => {
-    expect(estadoProducto({ ...base, tipo: 'preparado' }).texto).toBe('Se prepara')
-    expect(estadoProducto({ ...base, tipo: 'preparado', tiene_receta: false }).vendible).toBe(false)
-    expect(estadoProducto({ ...base, disponible: false }).vendible).toBe(false)
+  it('un producto agotado no se puede vender', () => {
+    expect(estadoProducto({ ...base, tipo: 'preparado' }, true).texto).toBe('Se prepara')
+    expect(estadoProducto({ ...base, disponible: false }, false).vendible).toBe(false)
+  })
+
+  it('un preparado sin receta se bloquea solo si se exige receta', () => {
+    const sinReceta = { ...base, tipo: 'preparado' as const, tiene_receta: false }
+    expect(estadoProducto(sinReceta, true)).toEqual({ texto: 'Sin receta', tono: 'bajo', vendible: false })
+    expect(estadoProducto(sinReceta, false)).toEqual({ texto: 'Se prepara', tono: 'normal', vendible: true })
   })
 })
 

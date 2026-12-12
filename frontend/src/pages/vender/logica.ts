@@ -9,11 +9,12 @@ export interface EstadoProducto {
   vendible: boolean
 }
 
-/** "Se prepara" o "N en vitrina" (en rojo si está en el mínimo o por debajo). */
-export function estadoProducto(p: Producto): EstadoProducto {
+/** "Se prepara" o "N en vitrina" (en rojo si está en el mínimo o por debajo). Un preparado sin
+ * receta solo se bloquea con «Exigir receta para vender» prendido; apagado se vende igual. */
+export function estadoProducto(p: Producto, exigirReceta: boolean): EstadoProducto {
   if (!p.disponible) return { texto: 'Agotado', tono: 'bajo', vendible: false }
   if (p.tipo === 'preparado') {
-    return p.tiene_receta
+    return p.tiene_receta || !exigirReceta
       ? { texto: 'Se prepara', tono: 'normal', vendible: true }
       : { texto: 'Sin receta', tono: 'bajo', vendible: false }
   }
