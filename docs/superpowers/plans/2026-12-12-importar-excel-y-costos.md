@@ -18,7 +18,7 @@
 - Claves de configuración nuevas van en `CLAVES` de `configuracion/schemas.py` y se leen con `configuracion.valor(db, sede_id, clave)`. `exigir_costo`: `bool`, por defecto `False`.
 - Pruebas backend: `TEST_DATABASE_URL` con base terminada en `_test` (en este PC el 5433 lo puede ocupar una instalación real: usar un contenedor temporal en 5435). Nunca dos `pytest` a la vez. `ruff check` y `ruff format` limpios.
 - Frontend: `npx vitest run --globals`, `npx tsc -b`, `npx eslint src` limpios.
-- Un PR por grupo: PR1 Tarea 1; PR2 Tareas 2–4; PR3 Tarea 5; PR4 Tareas 6–9. Rama desde `origin/main` actualizado.
+- Un PR por grupo: PR1 Tareas 1, 1b y 1c; PR2 Tareas 2–4; PR3 Tarea 5; PR4 Tareas 6–9. Rama desde `origin/main` actualizado.
 
 ## Review Focus
 
@@ -39,24 +39,59 @@
 - Test: `backend/tests/test_encargos_produccion.py`
 
 **Interfaces:**
-- Produces: `EncargoItem.costo_total: int | None` (nulo = aún no consumido). `merma_de_consumo(db, ctx, referencia_tipo: str, referencia_id: uuid.UUID, motivo: str) -> None` en `inventario/merma_consumo.py`, extraído de `pedidos._a_merma` sin cambiar su comportamiento. Referencia de inventario de un ítem de encargo: `("encargo_item", item.id)`.
+- Produces: `EncargoItem.costo_total: int | None` (nulo = aún no consumido). En `inventario/merma_consumo.py`: `consumo(db, referencias: list[tuple[str, uuid.UUID]]) -> list[ConsumoFila]` y `resolver_consumo(db, ctx, referencias, merma: dict[tuple[str, uuid.UUID], Decimal], motivo: str) -> None` (spec §1b); `pedidos._a_merma` pasa a ser `resolver_consumo` con merma = todo lo salido. Referencia de inventario de un ítem de encargo: `("encargo_item", item.id)`. `CancelacionEntrada` gana `merma: list[MermaEntrada] | None` (`MermaEntrada(tipo_item, item_id, cantidad)`; nulo = todo a merma).
 
 - [ ] **Step 1: Pruebas que fallan** en `test_encargos_produccion.py`, usando `fixtures_encargos` (`crear_encargo`, `estado`, `alistar`, `entregar`, `cancelar`) y `fixtures_ventas.lote`/`stock`, con un producto con receta:
   - `test_pasar_a_produccion_descuenta_y_guarda_costo`: stock del insumo baja en `receta × cantidad`; cada ítem con producto tiene `costo_total > 0`; la decoración no consume.
   - `test_entregar_no_descuenta_otra_vez`: stock tras entregar == stock tras pasar a producción; `venta.costo_total` == suma de `costo_total` de los ítems.
-  - `test_cancelar_en_produccion_deja_merma`: se crea una `Merma` por lo consumido; el stock no vuelve.
+  - `test_cancelar_en_produccion_deja_merma`: sin `merma` en el cuerpo, se crea una `Merma` por lo consumido; el stock no vuelve.
+  - `test_cancelar_en_produccion_merma_parcial`: 6 huevos salieron, `merma=[huevos: 2]` → merma de 2 y el stock sube 4 en el mismo lote con su costo.
+  - `test_merma_mayor_que_lo_salido` → 422.
+  - `test_consumo_del_encargo`: `GET /encargos/{id}/consumo` lista insumo, unidad, cantidad y costo sumados.
   - `test_cancelar_en_produccion_con_faltante`: con `permitir_venta_sin_stock` prendido y sin stock, la merma usa el último costo y el `FaltanteInventario` sigue `abierto`.
   - `test_encargo_antiguo_consume_al_entregar`: poner a mano `estado="en_produccion"` con `costo_total=None` en la base; al entregar sí descuenta.
   - `test_pendiente_cancelado_no_deja_merma`.
 - [ ] **Step 2:** `pytest tests/test_encargos_produccion.py -v` → FALLAN.
 - [ ] **Step 3: Migración 0016** agrega `encargo_items.costo_total` (entero nulo). Modelo con la columna.
-- [ ] **Step 4: Extraer `merma_de_consumo`** desde `pedidos._a_merma` y hacer que pedidos lo use. `pytest tests/test_pedidos*.py` sigue verde.
+- [ ] **Step 4: `consumo` y `resolver_consumo`** en `inventario/merma_consumo.py` (spec §1b: lo que vuelve primero anula faltante, luego regresa a sus lotes con su costo; la merma toma el resto). Pedidos usa `resolver_consumo` en lugar de `_a_merma`. `pytest tests/test_pedidos*.py tests/test_motor_inventario.py` sigue verde.
 - [ ] **Step 5: `cambiar_estado`** al pasar `pendiente → en_produccion` arma `_Linea` por ítem con producto (cantidad, precio, producto; sin modificadores) y llama `ventas.consumir_lineas(db, ctx, lineas, [("encargo_item", i.id) ...], configuracion.valor(db, ctx.sede_id, "permitir_venta_sin_stock"))`; guarda `linea.costo` en `item.costo_total`.
 - [ ] **Step 6: `crear_de_encargo`**: si todos los ítems con producto tienen `costo_total` no nulo, llama `_guardar(..., consumir=False)` con `costo=item.costo_total` en cada línea (la línea de decoración y las sin producto con costo 0); si alguno es nulo, consume como hoy.
-- [ ] **Step 7: `cancelar`**: si `antes in ("en_produccion", "listo")`, para cada ítem con `costo_total` no nulo llama `merma_de_consumo(db, ctx, "encargo_item", item.id, f"Encargo {numero} cancelado")`.
+- [ ] **Step 7: `cancelar`**: si `antes in ("en_produccion", "listo")`, llama `resolver_consumo` con las referencias de los ítems con `costo_total` no nulo y la merma del cuerpo (o todo si es nula), motivo `f"Encargo {numero} cancelado"`. Ruta `GET /encargos/{id}/consumo`.
 - [ ] **Step 8:** `pytest tests/test_encargos*.py tests/test_decoracion_encargos.py tests/test_pedidos*.py -v` → PASAN. Luego la suite completa.
 - [ ] **Step 9:** Actualizar la docstring de `encargos/service.py` (los insumos salen al pasar a producción) y RN-21 en `docs/especificacion.md`.
 - [ ] **Step 10: Commit** `feat(encargos): los insumos se descuentan al pasar a producción`.
+
+### Tarea 1b: Merma parcial al quitar de pedidos y al anular ventas — backend (PR1)
+
+**Files:**
+- Modify: `backend/app/modules/pedidos/schemas.py` (`Quitar.merma: list[MermaEntrada] | None`, `destino` se conserva como atajo), `pedidos/service.py` (`_quitar`), `pedidos/router.py`, `ventas/schemas.py` y `ventas/service.py` (`anular`), `ventas/router.py`
+- Test: `backend/tests/test_merma_parcial.py`
+
+**Interfaces:**
+- Consumes: `consumo`, `resolver_consumo`, `MermaEntrada` (Tarea 1).
+- Produces: `GET /pedidos/{id}/items/{item_id}/consumo`, `GET /pedidos/{id}/consumo`, `GET /ventas/{id}/consumo`; cuerpo de anular venta gana `merma: list[MermaEntrada] | None` (nulo = todo vuelve, como hoy; venta de un pedido: nulo = todo a merma, como hoy).
+
+- [ ] **Step 1: Pruebas que fallan**: quitar ítem con merma parcial; cancelar pedido con merma parcial sumando todos los ítems; `destino` sin `merma` funciona como hoy; anular venta con merma parcial; anular venta sin `merma` devuelve todo (comportamiento actual); anular venta de pedido sin `merma` no devuelve nada (actual) y con merma parcial devuelve el resto; las consultas de consumo.
+- [ ] **Step 2:** correr → FALLAN.
+- [ ] **Step 3:** Implementar con `resolver_consumo` (en pedidos, cancelar reparte la merma pedida entre los ítems en orden hasta agotarla).
+- [ ] **Step 4:** pytest de pedidos, ventas, anulación y la suite completa → PASAN.
+- [ ] **Step 5: Commit** `feat(inventario): elegir qué es merma y qué vuelve al cancelar`.
+
+### Tarea 1c: Ventana «¿Qué pasa con lo que ya salió?» (PR1)
+
+**Files:**
+- Create: `frontend/src/components/DestinoConsumo.tsx`, `frontend/src/components/DestinoConsumo.test.tsx`
+- Modify: `frontend/src/lib/tipos.ts` (`ConsumoFila`, `MermaEntrada`), diálogos de cancelar encargo (`pages/encargos/Dialogos.tsx`), quitar/cancelar pedido (pantalla de pedidos), anular venta (pantalla de ventas)
+
+**Interfaces:**
+- Consumes: rutas `.../consumo` y campo `merma` (Tareas 1 y 1b).
+- Produces: `<DestinoConsumo filas={ConsumoFila[]} inicial="merma" | "vuelve" alCambiar={(merma: MermaEntrada[]) => void} />`.
+
+- [ ] **Step 1: Pruebas que fallan**: muestra cada fila con «Salió», campo «A merma» y «Vuelve» calculado; «Todo es merma» y «Todo vuelve al inventario» llenan los campos; una merma mayor que lo salido muestra error y no deja confirmar; sin filas (nada salió) no se muestra; cada diálogo manda `merma` en su cuerpo con el valor inicial de la spec §1b.
+- [ ] **Step 2:** correr → FALLAN.
+- [ ] **Step 3:** Implementar con los componentes de formulario existentes; cantidades con la unidad (`cantidadLegible`).
+- [ ] **Step 4:** vitest, tsc, eslint → limpios.
+- [ ] **Step 5: Commit** `feat(inventario): ventana para decidir merma al cancelar`.
 
 ### Tarea 2: Costo aproximado en productos y adiciones — backend (PR2)
 

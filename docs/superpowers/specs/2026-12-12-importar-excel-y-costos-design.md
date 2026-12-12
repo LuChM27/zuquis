@@ -64,13 +64,50 @@ Mismo patrón que los pedidos de mesa (`pedidos/service.py`, `_comanda` y `_a_me
 - Al entregar, `ventas.crear_de_encargo` arma la venta con esos costos guardados y **no vuelve a
   consumir**, como `crear_de_pedido`. Si un ítem tiene `costo_total` nulo (encargos que ya
   estaban en producción antes de esta versión), se consume en ese momento, como hoy.
-- Cancelar un encargo que ya pasó a producción: lo consumido queda como **merma**, con el
-  mismo criterio que `_a_merma` (sale lo que salió, los faltantes siguen abiertos). Se extrae
-  la parte común de `_a_merma` para que la usen pedidos y encargos.
+- Cancelar un encargo que ya pasó a producción abre la ventana «¿Qué pasa con lo que ya salió
+  del inventario?» (sección 1b), con todo a merma por defecto.
 - Editar ya está bloqueado en `en_produccion` y `listo`; no cambia. No hay vuelta atrás de
   `en_produccion` a `pendiente`.
 - El ingreso sigue contando el día de la entrega. Los abonos y la caja no cambian.
 - El costo del ítem sigue la regla de costos de la sección 2.
+
+## 1b. Qué pasa con lo que ya salió al cancelar
+
+Pedido del dueño: al cancelar algo que ya descontó insumos, elegir por cada insumo cuánto fue
+merma y cuánto vuelve al inventario.
+
+Aplica a:
+- Cancelar un encargo en producción o listo (por defecto: todo a merma).
+- Quitar un producto de un pedido y cancelar un pedido (hoy eligen todo-vuelve o todo-merma por
+  producto; por defecto, lo que ya hace hoy).
+- Anular una venta (hoy todo vuelve; por defecto: todo vuelve). Una venta que vino de un pedido
+  hoy no devuelve nada: ahora muestra lo que salió en sus ítems de pedido con todo a merma por
+  defecto.
+- No aplica a anular una producción: sigue devolviendo todo (es corrección de un registro).
+
+Ventana:
+
+```
+¿Qué pasa con lo que ya salió del inventario?
+                         Salió      A merma    Vuelve
+Harina de trigo         500 g     [ 500 ] g    0 g
+Huevos                  6 und     [   2 ] und  4 und
+[Todo vuelve al inventario]   [Todo es merma]
+```
+
+- Una fila por insumo (o por producto por lote) sumando todo lo que salió por esa operación.
+- La merma de cada fila va de 0 a lo que salió; el resto vuelve.
+- Lo que vuelve regresa a los lotes de donde salió con su costo original (como `motor.reversar`),
+  empezando por lo que se descontó como faltante (eso nunca salió de un lote: se anula esa parte
+  del faltante). La merma toma el resto, con el costo de lo consumido, y queda registrada con el
+  motivo de la cancelación.
+
+Backend: una función común en inventario,
+`resolver_consumo(db, ctx, referencias: list[tuple[str, uuid.UUID]], merma: dict[tuple[str, uuid.UUID], Decimal], motivo: str)`,
+y una consulta `consumo(db, referencias) -> list[ConsumoFila]` (tipo_item, item_id, nombre,
+unidad, cantidad, costo_total). Cada operación expone `GET .../consumo` para llenar la ventana y
+recibe en su cuerpo `merma: list[{tipo_item, item_id, cantidad}]`. En pedidos se conserva
+`destino` como atajo (todo vuelve / todo merma) para no romper la pantalla de mesas.
 
 ## 2. Costo aproximado por producto
 
