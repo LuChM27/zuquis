@@ -21,6 +21,7 @@ export function Catalogo({
   alElegirCategoria,
   enCarrito,
   alAgregar,
+  exigirReceta,
 }: {
   categorias: Categoria[]
   productos: Producto[]
@@ -31,6 +32,8 @@ export function Catalogo({
   /** Unidades de cada producto en el carrito (contador de la tarjeta en celular). */
   enCarrito: Map<string, number>
   alAgregar: (p: Producto) => void
+  /** «Exigir receta para vender» de Configuración. */
+  exigirReceta: boolean
 }) {
   const indice = useMemo(() => new Map(categorias.map((c, i) => [c.id, i])), [categorias])
   const iconos = useMemo(() => new Map(categorias.map((c) => [c.id, c.icono])), [categorias])
@@ -94,7 +97,7 @@ export function Catalogo({
       ) : (
         <ul className="mt-6 grid grid-cols-2 gap-3.5 lg:mt-7 lg:gap-4 xl:grid-cols-4 lg:grid-cols-3">
           {visibles.map((p) => {
-            const estado = estadoProducto(p)
+            const estado = estadoProducto(p, exigirReceta)
             const cantidad = enCarrito.get(p.id) ?? 0
             return (
               <li key={p.id}>

@@ -11,7 +11,7 @@ import { pesos } from '../../lib/formato'
 import { useEscritorio } from '../../lib/escritorio'
 import { useClaveIdempotencia } from '../../lib/idempotencia'
 import { carritoDesdePedido, cuerpoAgregar, cuerpoCobroPedido, cuerpoPedido, type Pedido } from '../../lib/pedidos'
-import type { Autorizacion, Categoria, MetodoPago, Producto, Venta } from '../../lib/tipos'
+import type { Autorizacion, Categoria, Configuracion, MetodoPago, Producto, Venta } from '../../lib/tipos'
 import { FormAbrirCaja } from '../caja/AbrirCaja'
 import { useCaja } from '../caja/usarCaja'
 import { Catalogo } from './Catalogo'
@@ -67,6 +67,8 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/categorias') })
   const productos = useQuery({ queryKey: ['productos', 'pos'], queryFn: () => api<Producto[]>('/productos') })
   const metodos = useQuery({ queryKey: ['metodos-pago'], queryFn: () => api<MetodoPago[]>('/metodos-pago') })
+  // La misma consulta que los diálogos: la pantalla respeta «Exigir receta para vender».
+  const config = useQuery({ queryKey: ['configuracion'], queryFn: () => api<Configuracion>('/configuracion') })
   const numero = useQuery({
     queryKey: ['ventas', 'proximo-numero'],
     queryFn: () => api<{ numero: number }>('/ventas/proximo-numero'),
@@ -233,6 +235,7 @@ function PuntoDeVenta({ pedido, modo = 'venta' }: { pedido?: Pedido; modo?: 'ven
             alElegirCategoria={setCategoria}
             enCarrito={enCarrito}
             alAgregar={(p) => setCarrito((c) => agregar(c, { id: p.id, nombre: p.nombre, precio: p.precio }))}
+            exigirReceta={config.data?.exigir_receta ?? false}
           />
         )}
       </div>
