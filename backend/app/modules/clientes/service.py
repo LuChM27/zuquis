@@ -1,4 +1,4 @@
-"""Clientes (#39, RF-40): registro, búsqueda rápida por nombre o teléfono e historial."""
+"""Clientes (#39, RF-40): registro, número consecutivo, búsqueda por cualquier dato e historial."""
 
 import re
 import uuid
@@ -73,9 +73,12 @@ def crear(db: Session, ctx: Contexto, datos: ClienteCrear) -> Cliente:
     telefono = normalizar_telefono(datos.telefono)
     if not datos.permitir_telefono_repetido:
         _advertir_repetido(db, ctx, telefono)
+    from app.modules.ventas.service import siguiente_numero
+
     c = Cliente(
         id=uuid.uuid4(),
         sede_id=ctx.sede_id,
+        numero=siguiente_numero(db, ctx.sede_id, "cliente"),
         nombre=" ".join(datos.nombre.split()),
         telefono=telefono,
         direccion=(datos.direccion or "").strip() or None,
@@ -113,6 +116,22 @@ def editar(db: Session, ctx: Contexto, cliente_id: uuid.UUID, datos: ClienteEdit
     return c
 
 
+def _filtro_busqueda(q: str):
+    """Nombre, dirección o notas (sin tildes), teléfono por dígitos y número exacto.
+    «#12» busca solo el número 12; «12» busca el número y lo demás."""
+    texto = q.strip()
+    sin_numeral = texto.removeprefix("#").strip()
+    numero = int(sin_numeral) if sin_numeral.isdigit() and len(sin_numeral) <= 9 else None
+    if texto.startswith("#") and numero is not None:
+        return Cliente.numero == numero
+    filtros = [buscar(texto, Cliente.nombre, Cliente.direccion, Cliente.notas)]
+    if digitos := re.sub(r"\D", "", texto):
+        filtros.append(Cliente.telefono.like(f"%{digitos}%"))
+    if numero is not None:
+        filtros.append(Cliente.numero == numero)
+    return or_(*filtros)
+
+
 def listar(
     db: Session,
     ctx: Contexto,
@@ -131,10 +150,7 @@ def listar(
     if estado != "todos":
         consulta = consulta.where(Cliente.activo == (estado == "activos"))
     if q and q.strip():
-        filtros = [buscar(q, Cliente.nombre)]
-        if digitos := re.sub(r"\D", "", q):
-            filtros.append(Cliente.telefono.like(f"%{digitos}%"))
-        consulta = consulta.where(or_(*filtros))
+        consulta = consulta.where(_filtro_busqueda(q))
     return paginar(db, consulta, params)
 
 

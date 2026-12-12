@@ -90,7 +90,7 @@ describe('Clientes, cierres, movimientos y producción en el servidor', () => {
   it('Clientes: busca, filtra inactivos y ordena por nombre', async () => {
     montar(<Clientes />)
     await waitFor(() => expect(ultima('clientes')).toContain('estado=activos'))
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar por nombre o teléfono' }), 'ana')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Nombre, teléfono, dirección o número' }), 'ana')
     await waitFor(() => expect(ultima('clientes')).toContain('q=ana'))
     await userEvent.click(screen.getByRole('button', { name: 'Inactivos' }))
     await waitFor(() => expect(ultima('clientes')).toContain('estado=inactivos'))

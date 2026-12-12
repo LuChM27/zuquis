@@ -31,6 +31,7 @@ class ClienteSalida(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    numero: int
     nombre: str
     telefono: str | None
     direccion: str | None

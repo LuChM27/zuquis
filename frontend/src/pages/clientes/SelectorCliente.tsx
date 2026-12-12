@@ -7,7 +7,7 @@ import { telefonoLegible, useClientes } from './datos'
 import { DialogoCliente } from './FormCliente'
 
 /**
- * Elegir un cliente escribiendo su nombre o teléfono, o crearlo ahí mismo. `alCambiar` recibe
+ * Elegir un cliente escribiendo su nombre, teléfono, dirección, notas o número, o crearlo ahí mismo. `alCambiar` recibe
  * el cliente completo para llenar dirección y teléfono de una vez.
  */
 export function SelectorCliente({
@@ -32,9 +32,9 @@ export function SelectorCliente({
     ...(opcional ? [{ valor: '', texto: 'Sin cliente' }] : []),
     ...lista.map((c) => ({
       valor: c.id,
-      texto: c.nombre,
+      texto: `#${c.numero} ${c.nombre}`,
       detalle: telefonoLegible(c.telefono),
-      busqueda: c.telefono ?? undefined,
+      busqueda: [c.telefono, c.direccion, c.notas].filter(Boolean).join(' ') || undefined,
     })),
   ]
   return (
@@ -43,7 +43,7 @@ export function SelectorCliente({
         <Buscador
           className="min-w-0 flex-1"
           etiqueta={etiqueta}
-          placeholder={clientes.isPending ? 'Cargando clientes…' : 'Nombre o teléfono'}
+          placeholder={clientes.isPending ? 'Cargando clientes…' : 'Nombre, teléfono, dirección o número'}
           opciones={opciones}
           valor={valor}
           alCambiar={(id) => alCambiar(lista.find((c) => c.id === id) ?? null)}
