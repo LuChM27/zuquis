@@ -158,3 +158,21 @@ def test_ficha_de_costo_dice_cual_se_usa(cliente, admin, carta):
     assert costo["costo_usado"] == "aproximado"
     assert costo["costo_por_unidad"] == 3000
     assert costo["margen"] == 16000 - 3000
+
+
+def test_la_caja_no_ve_los_costos_de_la_carta(cliente, admin, carta, crear_usuario, login):
+    malteada = carta["malteada"]["id"]
+    _editar(cliente, admin, f"/productos/{malteada}", {"costo_aproximado": 3000})
+    _editar(cliente, admin, f"/modificadores/{carta['helado']['id']}", {"costo_aproximado": 700})
+    cajero = login(crear_usuario("cajero"))
+    productos = cliente.get(f"{API}/productos", headers=cajero).json()
+    fila = next(p for p in productos if p["id"] == malteada)
+    assert (fila["costo_aproximado"], fila["usar_costo"]) == (None, None)
+    assert all(m["costo_aproximado"] is None for m in fila["modificadores"])
+    adiciones = cliente.get(f"{API}/modificadores", headers=cajero).json()
+    assert all(a["costo_aproximado"] is None for a in adiciones)
+    # Quien edita la carta sí los ve.
+    fila = next(
+        p for p in cliente.get(f"{API}/productos", headers=admin).json() if p["id"] == malteada
+    )
+    assert fila["costo_aproximado"] == 3000

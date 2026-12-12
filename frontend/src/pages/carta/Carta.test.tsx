@@ -75,7 +75,7 @@ const RESPUESTAS: Record<string, unknown> = {
 
 let peticiones: { url: string; init?: RequestInit }[] = []
 
-function montar(permisos: string[], ruta = '/carta') {
+function montar(permisos: string[], ruta = '/carta', staleTime = 0) {
   peticiones = []
   vi.stubGlobal(
     'fetch',
@@ -95,7 +95,7 @@ function montar(permisos: string[], ruta = '/carta') {
   }
   const router = createMemoryRouter([{ path: '/carta', element: <Carta /> }], { initialEntries: [ruta] })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })}>
       <ContextoSesion.Provider value={sesion}>
         <RouterProvider router={router} />
       </ContextoSesion.Provider>
@@ -161,6 +161,21 @@ describe('Carta', () => {
     const patch = peticiones.find((p) => p.init?.method === 'PATCH')!
     expect(patch.url).toBe('/api/v1/productos/p1')
     expect(JSON.parse(patch.init!.body as string)).toMatchObject({ costo_aproximado: 3000, usar_costo: 'aproximado' })
+  })
+
+  it('al guardar el costo aproximado, la ficha de costo se vuelve a leer', async () => {
+    // Como en la app: lo leído hace poco se reutiliza sin volver a pedirlo.
+    montar(['carta.editar', 'recetas.editar'], '/carta', 30_000)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Receta' }))
+    await screen.findByRole('region', { name: 'Costo y margen' })
+    const lecturas = () => peticiones.filter((p) => p.url === '/api/v1/productos/p1/costo').length
+    const antes = lecturas()
+    await userEvent.click(screen.getByRole('tab', { name: 'Datos' }))
+    await userEvent.type(await screen.findByLabelText('Costo aproximado'), '3000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await screen.findByText('Cambios guardados.')
+    await userEvent.click(screen.getByRole('tab', { name: 'Receta' }))
+    await waitFor(() => expect(lecturas()).toBeGreaterThan(antes))
   })
 
   it('«Aproximado» se deshabilita sin monto', async () => {

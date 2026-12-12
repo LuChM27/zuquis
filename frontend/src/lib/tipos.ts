@@ -239,8 +239,9 @@ export interface Adicion {
   precio: number
   activo: boolean
   tiene_receta: boolean
+  /** Nulos si quien lista no puede ver costos. */
   costo_aproximado: number | null
-  usar_costo: UsarCosto
+  usar_costo: UsarCosto | null
 }
 
 export type TipoProducto = 'preparado' | 'lote'
@@ -260,7 +261,7 @@ export interface Producto {
   tiene_receta: boolean
   stock: string | null
   costo_aproximado: number | null
-  usar_costo: UsarCosto
+  usar_costo: UsarCosto | null
 }
 
 export interface CambioPrecio {

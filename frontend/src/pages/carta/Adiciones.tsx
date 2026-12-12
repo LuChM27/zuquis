@@ -192,6 +192,7 @@ function FormAdicion({
       await Promise.all([
         cliente.invalidateQueries({ queryKey: ['adiciones'] }),
         cliente.invalidateQueries({ queryKey: ['productos'] }),
+        cliente.invalidateQueries({ queryKey: ['costo'] }),
       ])
       setGuardado(true)
       alGuardar(a)

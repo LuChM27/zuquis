@@ -178,7 +178,9 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
     db.add(compra)
     db.flush()
     exigir_costo = configuracion.valor(db, ctx.sede_id, "exigir_costo")
-    costos = []
+    # Lo que se debe o se paga es solo lo escrito: un costo estimado vale para el lote, pero no
+    # saca plata de la caja ni crea una deuda con el proveedor.
+    escritos = []
     for orden, linea in enumerate(datos.items):
         insumo = db.get(Insumo, linea.insumo_id)
         if insumo is None or insumo.sede_id != ctx.sede_id or not insumo.activo:
@@ -196,7 +198,7 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
         costo_total = _costo_de_linea(
             db, ctx, linea.costo_total, insumo, cantidad_base, exigir_costo
         )
-        costos.append(costo_total)
+        escritos.append(linea.costo_total or 0)
         costo_unitario = dividir_costo(costo_total, cantidad_base)
         lote = motor.crear_lote(
             db,
@@ -227,7 +229,10 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
                 orden=orden,
             )
         )
-    compra.total = sumar_pesos(costos)
+    compra.total = sumar_pesos(escritos)
+    if compra.total == 0 and compra.estado_pago == "por_pagar":
+        # En $0 no hay nada que pagar; abierta, ningún pago la cerraría (monto > 0).
+        compra.estado_pago = "pagada"
     if metodo and compra.total > 0:
         pago = PagoCompra(
             id=uuid.uuid4(),

@@ -28,9 +28,7 @@ router = APIRouter(tags=["Carta y recetas"])
 
 editor_carta = requiere("carta.editar")
 editor_recetas = requiere("recetas.editar")
-lector_recetas = requiere_alguno(
-    "recetas.editar", "carta.editar", "produccion.crear", "inventario.ver"
-)
+lector_recetas = requiere_alguno(*service.LECTORES_COSTO)
 
 
 # --- Categorías (lectura para todos: el POS las usa) ----------------------------------------

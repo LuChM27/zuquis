@@ -55,6 +55,18 @@ CAMPOS_PRODUCTO = [
     "costo_aproximado",
     "usar_costo",
 ]
+# Quienes ven costos de la carta: los mismos que leen recetas y su costo teórico.
+LECTORES_COSTO = ("recetas.editar", "carta.editar", "produccion.crear", "inventario.ver")
+
+
+def _sin_costos(salida: ProductoSalida | ModificadorSalida, ctx: Contexto):
+    """La caja y los meseros listan la carta para vender: sin costos ni qué costo se usa."""
+    if not any(ctx.puede(p) for p in LECTORES_COSTO):
+        salida.costo_aproximado = None
+        salida.usar_costo = None
+    return salida
+
+
 CAMPOS_MODIFICADOR = ["nombre", "precio", "activo", "costo_aproximado", "usar_costo"]
 
 
@@ -147,8 +159,11 @@ def listar_modificadores(
     mods = list(db.scalars(consulta.order_by(Modificador.nombre)))
     con_receta = _con_receta(db, Receta.modificador_id, [m.id for m in mods])
     return [
-        ModificadorSalida.model_validate(m, from_attributes=True).model_copy(
-            update={"tiene_receta": m.id in con_receta}
+        _sin_costos(
+            ModificadorSalida.model_validate(m, from_attributes=True).model_copy(
+                update={"tiene_receta": m.id in con_receta}
+            ),
+            ctx,
         )
         for m in mods
     ]
@@ -209,8 +224,10 @@ def _salidas_productos(
     for p in productos:
         salida = ProductoSalida.model_validate(p, from_attributes=True)
         salida.tiene_receta = p.id in con_receta
+        _sin_costos(salida, ctx)
         for m in salida.modificadores:
             m.tiene_receta = m.id in mods_con_receta
+            _sin_costos(m, ctx)
         if p.tipo == "lote":
             salida.stock = motor.stock(db, ctx.sede_id, "producto", p.id, incluir_vencidos=False)
         salidas.append(salida)

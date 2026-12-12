@@ -358,7 +358,7 @@ export function NuevaCompra({ alRegistrar }: { alRegistrar: (c: Compra) => void 
               <span className="font-serif text-[40px] leading-none font-semibold [font-variant-numeric:oldstyle-nums]">{pesos(total)}</span>
             </p>
             {!exigirCosto && lineas.some((l) => l.insumo_id && l.costo === null) && (
-              <p className="text-sm text-cafe-suave">Las líneas sin costo toman el último costo del insumo, o $0 si nunca tuvo.</p>
+              <p className="text-sm text-cafe-suave">Las líneas sin costo entran al inventario con el último costo del insumo (o $0) y no suman al total a pagar.</p>
             )}
             {error && <Aviso>{error}</Aviso>}
             <Boton type="submit" disabled={enviando}>

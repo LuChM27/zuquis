@@ -23,7 +23,7 @@ export function CamposCosto({
     <div className="flex flex-col gap-3">
       <div>
         <CampoDinero etiqueta="Costo aproximado" valor={costo} alCambiar={(c) => alCambiar(c, c === null ? 'receta' : usar)} />
-        <p className="mt-1.5 text-sm text-cafe-suave">Opcional. Lo que cuesta hacer una unidad, si no hay receta con costos.</p>
+        <p className="mt-1.5 text-sm text-cafe-suave">Opcional. Lo que cuesta hacer una unidad. Se usa si no tiene receta, o si eliges «Aproximado».</p>
       </div>
       <fieldset>
         <legend className="mb-1.5 text-sm font-semibold">Costo para las cuentas</legend>

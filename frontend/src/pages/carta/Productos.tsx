@@ -257,7 +257,8 @@ function FormProducto({
       nuevo
         ? api<Producto>('/productos', { method: 'POST', json: cuerpo })
         : api<Producto>(`/productos/${producto.id}`, { method: 'PATCH', json: cuerpo }),
-    [['productos'], ['inventario']],
+    // La ficha de costo usa el costo aproximado y cuál se eligió.
+    [['productos'], ['inventario'], ['costo']],
     (p) => {
       setGuardado(true)
       alGuardar(p)

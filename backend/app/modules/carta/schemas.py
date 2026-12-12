@@ -60,8 +60,9 @@ class ModificadorSalida(BaseModel):
     nombre: str
     precio: int
     activo: bool
-    costo_aproximado: int | None
-    usar_costo: UsarCosto
+    # Nulos para quien no puede ver costos (la caja también lista la carta).
+    costo_aproximado: int | None = None
+    usar_costo: UsarCosto | None = None
     tiene_receta: bool = False
 
 
@@ -117,8 +118,8 @@ class ProductoSalida(BaseModel):
     activo: bool
     stock_minimo: Cantidad
     dias_vida_util: int | None
-    costo_aproximado: int | None
-    usar_costo: UsarCosto
+    costo_aproximado: int | None = None
+    usar_costo: UsarCosto | None = None
     modificadores: list[ModificadorSalida]
     tiene_receta: bool = False
     stock: Cantidad | None = Field(default=None, description="Unidades en vitrina (tipo lote)")
