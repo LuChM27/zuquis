@@ -115,6 +115,12 @@ describe('Configuración', () => {
     expect(screen.getByRole('button', { name: 'Eliminar «Cajero / Vendedor»' })).toBeInTheDocument()
   })
 
+  it('importar datos es una pestaña de Negocio y sedes', async () => {
+    montar('/configuracion?seccion=importar')
+    expect(await screen.findByRole('tab', { name: 'Importar datos' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Descargar plantilla' })).toBeInTheDocument()
+  })
+
   it('la impresora muestra el papel y el estado de cada equipo', async () => {
     montar('/configuracion?seccion=impresora')
     expect(await screen.findByRole('heading', { name: 'Impresora' })).toBeInTheDocument()

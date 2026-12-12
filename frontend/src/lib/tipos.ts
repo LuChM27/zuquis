@@ -743,3 +743,9 @@ export interface MermaEntrada {
   item_id: string
   cantidad: string
 }
+
+/** Resumen de una importación desde Excel (POST /importar/revisar y /importar/aplicar). */
+export interface RevisionImportacion {
+  resumen: { hoja: string; crear: number; actualizar: number; igual: number }[]
+  errores: { hoja: string; fila: number; mensaje: string }[]
+}
