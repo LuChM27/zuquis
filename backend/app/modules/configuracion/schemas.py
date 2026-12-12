@@ -43,6 +43,9 @@ CLAVES: dict[str, tuple[TypeAdapter, Any]] = {
     # Apagado: un producto preparado sin receta se vende sin descontar inventario y con costo
     # $0. Prendido: no se vende hasta registrar su receta (RN-06).
     "exigir_receta": (TypeAdapter(bool), False),
+    # Apagado: una compra o un ajuste se guarda sin costo, al último costo del insumo o $0.
+    # Prendido: el costo es obligatorio (spec 2026-12-12, §3).
+    "exigir_costo": (TypeAdapter(bool), False),
     "impuestos": (TypeAdapter(Impuestos), Impuestos()),
     # Margen sobre el precio por debajo del cual el costeo de recetas avisa (RF-07), en %.
     "margen_minimo": (TypeAdapter(Porcentaje), Decimal(30)),

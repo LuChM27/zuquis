@@ -30,7 +30,10 @@ falta Docker, ni Python, ni Node: el instalador trae todo. Diseño: #50 y
    La instalación desde cero también carga la **carta del menú** (45 productos y 5 adiciones con
    sus precios, sin receta). Actualizar nunca la vuelve a cargar ni cambia lo que se haya editado.
    Mientras «Exigir receta para vender» esté apagado (Configuración → Negocio → Operación), los
-   productos sin receta se venden con costo $0 y sin descontar inventario.
+   productos sin receta se venden sin descontar inventario, con costo $0 o con el costo
+   aproximado que se le escriba al producto en la Carta. Mientras «Exigir costo al ingresar
+   inventario» esté apagado, las compras y los ajustes se pueden guardar sin costo (toman el
+   último costo del insumo, o $0).
 4. Al terminar se abre el navegador con el sistema. También quedan los accesos directos
    **Zuqui's** (escritorio y menú Inicio), **Zuqui's - Conectar impresora** y
    **Zuqui's - Celulares por internet** (menú Inicio).

@@ -28,6 +28,7 @@ const RESPUESTAS: Record<string, unknown> = {
     dias_alerta_vencimiento: 3,
     permitir_venta_sin_stock: false,
     exigir_receta: false,
+    exigir_costo: false,
     margen_minimo: '30.0000',
     impuestos: { activo: false, tipo: null, tarifa: '0.0000', precios_incluyen_impuesto: true },
     formato_comprobante: 'media_carta',
@@ -132,6 +133,20 @@ describe('Configuración', () => {
     expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
     const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
     expect(JSON.parse(String(patch?.[1]?.body)).exigir_receta).toBe(true)
+  })
+
+  it('exigir costo al ingresar inventario va después de exigir receta y se guarda', async () => {
+    montar('/configuracion?seccion=negocio')
+    const costo = await screen.findByRole('switch', { name: /Exigir costo al ingresar inventario/ })
+    const interruptores = screen.getAllByRole('switch').map((s) => document.getElementById(s.getAttribute('aria-labelledby') ?? '')?.textContent ?? '')
+    expect(interruptores.findIndex((t) => /Exigir costo/.test(t))).toBe(interruptores.findIndex((t) => /Exigir receta/.test(t)) + 1)
+    expect(screen.getByText(/se usa el último costo del insumo, o \$0 si nunca tuvo/)).toBeInTheDocument()
+    expect(costo).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(costo)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }))
+    expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body)).exigir_costo).toBe(true)
   })
 
   it('apagar el corte se guarda para impresoras sin cuchilla', async () => {

@@ -15,6 +15,7 @@ export function CampoDinero({
   error,
   ocultarEtiqueta,
   className,
+  placeholder,
 }: {
   etiqueta: string
   valor: number | null
@@ -23,6 +24,7 @@ export function CampoDinero({
   /** Para tablas donde la columna ya dice qué es; la etiqueta sigue para lectores de pantalla. */
   ocultarEtiqueta?: boolean
   className?: string
+  placeholder?: string
 }) {
   const id = useId()
   return (
@@ -43,6 +45,7 @@ export function CampoDinero({
           id={id}
           inputMode="numeric"
           autoComplete="off"
+          placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           value={valor === null ? '' : miles.format(valor)}

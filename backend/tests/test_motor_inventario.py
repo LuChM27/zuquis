@@ -178,12 +178,19 @@ def test_ajuste_positivo_al_costo_del_ultimo_lote(db, ctx, harina):
             item_id=harina.id,
             cantidad=D("10"),
             referencia_id=uuid.uuid4(),
+            exigir_costo=True,
         )
     assert error.value.codigo == "COSTO_REQUERIDO"
     entrar(db, ctx, harina, "100", "3.000000")
     entrar(db, ctx, harina, "100", "4.500000")
     lote = motor.ajuste_positivo(
-        db, ctx, tipo_item="insumo", item_id=harina.id, cantidad=D("10"), referencia_id=uuid.uuid4()
+        db,
+        ctx,
+        tipo_item="insumo",
+        item_id=harina.id,
+        cantidad=D("10"),
+        referencia_id=uuid.uuid4(),
+        exigir_costo=True,
     )
     assert lote.origen == "ajuste"
     assert lote.costo_unitario == D("4.500000")

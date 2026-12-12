@@ -52,7 +52,43 @@ CAMPOS_PRODUCTO = [
     "activo",
     "stock_minimo",
     "dias_vida_util",
+    "costo_aproximado",
+    "usar_costo",
 ]
+# Quienes ven costos de la carta: los mismos que leen recetas y su costo teórico.
+LECTORES_COSTO = ("recetas.editar", "carta.editar", "produccion.crear", "inventario.ver")
+
+
+def _sin_costos(salida: ProductoSalida | ModificadorSalida, ctx: Contexto):
+    """La caja y los meseros listan la carta para vender: sin costos ni qué costo se usa."""
+    if not any(ctx.puede(p) for p in LECTORES_COSTO):
+        salida.costo_aproximado = None
+        salida.usar_costo = None
+    return salida
+
+
+CAMPOS_MODIFICADOR = ["nombre", "precio", "activo", "costo_aproximado", "usar_costo"]
+
+
+def _validar_costo(obj: Producto | Modificador) -> None:
+    """«Aproximado» solo con un monto escrito (spec 2026-12-12, §2)."""
+    if obj.usar_costo == "aproximado" and obj.costo_aproximado is None:
+        raise ErrorNegocio(
+            "SIN_COSTO_APROXIMADO",
+            "Para usar el costo aproximado, escribe cuánto cuesta hacer una unidad.",
+            status=422,
+        )
+
+
+def costo_con_regla(
+    obj: Producto | Modificador, cantidad: Decimal, calculado: int, sin_inventario: bool
+) -> int:
+    """Regla del costo de una línea (spec §2): el aproximado si se eligió, o si no hubo costo
+    de inventario (sin receta, o un lote que nunca tuvo lotes); si no, el calculado por PEPS."""
+    aproximado = obj.costo_aproximado
+    if aproximado is not None and (obj.usar_costo == "aproximado" or sin_inventario):
+        return costo_linea(cantidad, Decimal(aproximado))
+    return calculado
 
 
 def _de_la_sede(obj, ctx: Contexto, entidad: str, id_: uuid.UUID):
@@ -123,18 +159,28 @@ def listar_modificadores(
     mods = list(db.scalars(consulta.order_by(Modificador.nombre)))
     con_receta = _con_receta(db, Receta.modificador_id, [m.id for m in mods])
     return [
-        ModificadorSalida.model_validate(m, from_attributes=True).model_copy(
-            update={"tiene_receta": m.id in con_receta}
+        _sin_costos(
+            ModificadorSalida.model_validate(m, from_attributes=True).model_copy(
+                update={"tiene_receta": m.id in con_receta}
+            ),
+            ctx,
         )
         for m in mods
     ]
 
 
 def crear_modificador(db: Session, ctx: Contexto, datos: ModificadorCrear) -> Modificador:
-    m = Modificador(sede_id=ctx.sede_id, nombre=datos.nombre.strip(), precio=datos.precio)
+    m = Modificador(
+        sede_id=ctx.sede_id,
+        nombre=datos.nombre.strip(),
+        precio=datos.precio,
+        costo_aproximado=datos.costo_aproximado,
+        usar_costo=datos.usar_costo,
+    )
+    _validar_costo(m)
     db.add(m)
     guardar_unico(db)
-    auditar(db, ctx, "crear", "modificadores", m.id, despues=instantanea(m, ["nombre", "precio"]))
+    auditar(db, ctx, "crear", "modificadores", m.id, despues=instantanea(m, CAMPOS_MODIFICADOR))
     return m
 
 
@@ -142,12 +188,20 @@ def editar_modificador(
     db: Session, ctx: Contexto, modificador_id: uuid.UUID, datos: ModificadorEditar
 ) -> Modificador:
     m = _de_la_sede(db.get(Modificador, modificador_id), ctx, "la adición", modificador_id)
-    campos = ["nombre", "precio", "activo"]
-    antes = instantanea(m, campos)
+    antes = instantanea(m, CAMPOS_MODIFICADOR)
     for campo, valor in datos.model_dump(exclude_unset=True).items():
         setattr(m, campo, valor)
+    _validar_costo(m)
     guardar_unico(db)
-    auditar(db, ctx, "editar", "modificadores", m.id, antes=antes, despues=instantanea(m, campos))
+    auditar(
+        db,
+        ctx,
+        "editar",
+        "modificadores",
+        m.id,
+        antes=antes,
+        despues=instantanea(m, CAMPOS_MODIFICADOR),
+    )
     return m
 
 
@@ -170,8 +224,10 @@ def _salidas_productos(
     for p in productos:
         salida = ProductoSalida.model_validate(p, from_attributes=True)
         salida.tiene_receta = p.id in con_receta
+        _sin_costos(salida, ctx)
         for m in salida.modificadores:
             m.tiene_receta = m.id in mods_con_receta
+            _sin_costos(m, ctx)
         if p.tipo == "lote":
             salida.stock = motor.stock(db, ctx.sede_id, "producto", p.id, incluir_vencidos=False)
         salidas.append(salida)
@@ -237,6 +293,7 @@ def crear_producto(db: Session, ctx: Contexto, datos: ProductoCrear) -> Producto
         **datos.model_dump(exclude={"modificador_ids", "nombre"}),
         nombre=datos.nombre.strip(),
     )
+    _validar_costo(p)
     p.modificadores = _modificadores_de(db, ctx, datos.modificador_ids)
     db.add(p)
     guardar_unico(db)
@@ -265,6 +322,7 @@ def editar_producto(
     precio_anterior = p.precio
     for campo, valor in cambios.items():
         setattr(p, campo, valor.strip() if campo == "nombre" else valor)
+    _validar_costo(p)
     guardar_unico(db)
     if p.precio != precio_anterior:
         _registrar_precio(db, ctx, p, precio_anterior)
@@ -418,9 +476,13 @@ def versiones(
     return [receta_salida(db, r) for r in recetas]
 
 
-def costo_teorico(db: Session, ctx: Contexto, receta: Receta, precio: int) -> CostoSalida:
+def costo_teorico(
+    db: Session, ctx: Contexto, receta: Receta, dueno: Producto | Modificador
+) -> CostoSalida:
     """RF-07: cada insumo al último costo de compra; líneas redondeadas a peso y sumadas (§6);
-    el costo por unidad divide ese total entre el rendimiento."""
+    el costo por unidad divide ese total entre el rendimiento. Si se eligió el costo aproximado
+    (spec 2026-12-12, §2), el margen se calcula con ese."""
+    precio = dueno.precio
     insumos = _insumos(db, [i.insumo_id for i in receta.items])
     items, completo = [], True
     for item in receta.items:
@@ -441,6 +503,9 @@ def costo_teorico(db: Session, ctx: Contexto, receta: Receta, precio: int) -> Co
     costo_receta = sum(i.costo or 0 for i in items)
     costo_unitario = dividir_costo(costo_receta, receta.rendimiento)
     costo_por_unidad = redondear_a_peso(costo_unitario)
+    costo_usado = "receta"
+    if dueno.usar_costo == "aproximado" and dueno.costo_aproximado is not None:
+        costo_usado, costo_por_unidad = "aproximado", dueno.costo_aproximado
     margen = precio - costo_por_unidad
     margen_pct = (
         (Decimal(margen) * CIEN / Decimal(precio)).quantize(ESCALA_PORCENTAJE)
@@ -451,6 +516,7 @@ def costo_teorico(db: Session, ctx: Contexto, receta: Receta, precio: int) -> Co
     return CostoSalida(
         margen_minimo=margen_minimo,
         margen_bajo=margen_pct is not None and margen_pct < margen_minimo,
+        costo_usado=costo_usado,
         receta_id=receta.id,
         version=receta.version,
         rendimiento=receta.rendimiento,

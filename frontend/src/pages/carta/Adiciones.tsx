@@ -9,10 +9,11 @@ import { BarraLista, PieLista } from '../../components/BarraLista'
 import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { pesos } from '../../lib/formato'
-import type { Adicion, Producto } from '../../lib/tipos'
+import type { Adicion, Producto, UsarCosto } from '../../lib/tipos'
 import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
 import { mensajeDeError, useSeleccionDeEnlace } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
+import { CamposCosto } from './CamposCosto'
 import { EditorReceta } from './EditorReceta'
 
 export function Adiciones() {
@@ -154,6 +155,8 @@ function FormAdicion({
   const [nombre, setNombre] = useState(adicion?.nombre ?? '')
   const [precio, setPrecio] = useState<number | null>(adicion?.precio ?? null)
   const [activo, setActivo] = useState(adicion?.activo ?? true)
+  const [costo, setCosto] = useState<number | null>(adicion?.costo_aproximado ?? null)
+  const [usarCosto, setUsarCosto] = useState<UsarCosto>(adicion?.usar_costo ?? 'receta')
   const [enProductos, setEnProductos] = useState<Set<string>>(usaba)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [error, setError] = useState<string>()
@@ -170,10 +173,11 @@ function FormAdicion({
     if (Object.keys(e).length) return
     setGuardando(true)
     setError(undefined)
+    const costos = { costo_aproximado: costo, usar_costo: usarCosto }
     try {
       const a = nueva
-        ? await api<Adicion>('/modificadores', { method: 'POST', json: { nombre: nombre.trim(), precio } })
-        : await api<Adicion>(`/modificadores/${adicion.id}`, { method: 'PATCH', json: { nombre: nombre.trim(), precio, activo } })
+        ? await api<Adicion>('/modificadores', { method: 'POST', json: { nombre: nombre.trim(), precio, ...costos } })
+        : await api<Adicion>(`/modificadores/${adicion.id}`, { method: 'PATCH', json: { nombre: nombre.trim(), precio, activo, ...costos } })
       // A qué productos aplica se guarda en cada producto: solo se tocan los que cambiaron.
       const cambios = productos.filter((p) => enProductos.has(p.id) !== usaba.has(p.id))
       await Promise.all(
@@ -188,6 +192,7 @@ function FormAdicion({
       await Promise.all([
         cliente.invalidateQueries({ queryKey: ['adiciones'] }),
         cliente.invalidateQueries({ queryKey: ['productos'] }),
+        cliente.invalidateQueries({ queryKey: ['costo'] }),
       ])
       setGuardado(true)
       alGuardar(a)
@@ -202,6 +207,14 @@ function FormAdicion({
     <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
       <Campo etiqueta="Nombre" value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} error={errores.nombre} />
       <CampoDinero etiqueta="Precio" valor={precio} alCambiar={setPrecio} error={errores.precio} />
+      <CamposCosto
+        costo={costo}
+        usar={usarCosto}
+        alCambiar={(c, u) => {
+          setCosto(c)
+          setUsarCosto(u)
+        }}
+      />
       {!nueva && <Interruptor etiqueta="Activa" activo={activo} alCambiar={setActivo} />}
       {productos.length > 0 && (
         <CasillasConBusqueda

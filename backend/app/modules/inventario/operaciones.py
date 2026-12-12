@@ -9,6 +9,7 @@ origen ``ajuste`` al costo del último lote del ítem (RN-10).
 
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ from app.core.deps import Contexto
 from app.modules.auditoria.service import auditar
 from app.modules.carta.models import Producto
 from app.modules.carta.service import obtener_producto
+from app.modules.configuracion import service as configuracion
 from app.modules.inventario import motor
 from app.modules.inventario.models import AjusteInventario, Insumo, Lote, Merma
 from app.modules.inventario.schemas import AjusteCrear, AjusteSalida, MermaCrear, MermaSalida
@@ -166,6 +168,18 @@ def listar_mermas(
 # --- Ajustes por conteo físico --------------------------------------------------------------
 
 
+def _costo_de_ajuste(db: Session, ctx: Contexto, datos: AjusteCrear) -> Decimal | None:
+    """Un producto por lote que nunca tuvo lotes entra a su costo aproximado, si lo tiene
+    (spec 2026-12-12, §2); si no, decide `motor.ajuste_positivo`."""
+    if datos.costo_unitario is not None or datos.tipo_item != "producto":
+        return datos.costo_unitario
+    if motor.ultimo_costo(db, ctx.sede_id, "producto", datos.item_id) is not None:
+        return None
+    producto = db.get(Producto, datos.item_id)
+    aproximado = producto.costo_aproximado if producto else None
+    return Decimal(aproximado) if aproximado is not None else None
+
+
 def registrar_ajuste(db: Session, ctx: Contexto, datos: AjusteCrear) -> AjusteInventario:
     nombre = nombre_item(db, ctx, datos.tipo_item, datos.item_id)
     # Se bloquean los lotes antes de leer el stock: así nadie consume entre la lectura y el
@@ -230,7 +244,8 @@ def registrar_ajuste(db: Session, ctx: Contexto, datos: AjusteCrear) -> AjusteIn
             item_id=datos.item_id,
             cantidad=diferencia,
             referencia_id=ajuste.id,
-            costo_unitario=datos.costo_unitario,
+            costo_unitario=_costo_de_ajuste(db, ctx, datos),
+            exigir_costo=configuracion.valor(db, ctx.sede_id, "exigir_costo"),
         )
         ajuste.costo_total = costo_linea(diferencia, lote.costo_unitario)
     db.flush()

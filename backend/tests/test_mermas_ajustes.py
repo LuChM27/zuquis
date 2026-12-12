@@ -176,6 +176,9 @@ def test_ajuste_positivo_usa_el_costo_del_ultimo_lote(cliente, admin, azucar, db
 
 
 def test_ajuste_positivo_sin_lotes_previos_exige_costo(cliente, admin, db):
+    # Con «Exigir costo al ingresar inventario» prendido (apagado, cuesta $0: test_costo_opcional).
+    r = cliente.patch(f"{API}/configuracion", headers=admin, json={"exigir_costo": True})
+    assert r.status_code == 200, r.text
     canela = nuevo_insumo(cliente, admin, "Canela ajuste")
     r = ajuste(cliente, admin, canela, "50")
     assert (r.status_code, r.json()["codigo"]) == (422, "COSTO_REQUERIDO")

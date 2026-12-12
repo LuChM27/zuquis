@@ -49,7 +49,12 @@ class CompraItemEntrada(BaseModel):
         default=None, description="Sin presentación: unidad base"
     )
     cantidad: Cantidad = Field(gt=0, description="En la presentación (2 bultos)")
-    costo_total: Pesos = Field(ge=0, description="Lo que costó la línea, en pesos")
+    costo_total: Pesos | None = Field(
+        default=None,
+        ge=0,
+        description="Lo que costó la línea, en pesos. Vacío (si no se exige costo): el último "
+        "costo del insumo, o $0",
+    )
     fecha_vencimiento: date | None = None
 
 

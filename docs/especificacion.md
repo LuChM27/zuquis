@@ -93,7 +93,7 @@ Cada requerimiento tiene un código para trazarlo en el desarrollo y las pruebas
 ### 3.6 Compras y proveedores
 
 - **RF-24** Registrar proveedores con nombre, NIT o cédula, teléfono e insumos que suministra.
-- **RF-25** Registrar compras de insumos. Cada línea crea un lote con cantidad, costo unitario, fecha de compra y fecha de vencimiento opcional.
+- **RF-25** Registrar compras de insumos. Cada línea crea un lote con cantidad, costo unitario, fecha de compra y fecha de vencimiento opcional. El costo de la línea es opcional mientras **«Exigir costo al ingresar inventario»** (`exigir_costo`, apagada por defecto) esté apagada: sin costo, la línea toma el último costo del insumo × la cantidad, o $0 si nunca tuvo; prendida, el costo es obligatorio.
 - **RF-26** Indicar si la compra se pagó de contado o queda como cuenta por pagar, y registrar sus pagos.
 
 ### 3.7 Inventario y producción
@@ -316,11 +316,11 @@ Toda operación que mueve dinero o inventario se ejecuta en **una sola transacci
 ### 8.2 Inventario y costeo PEPS
 
 - **RN-05** Las salidas de inventario consumen primero el lote con fecha de ingreso más antigua y cantidad disponible. Si un movimiento necesita más de lo que tiene un lote, se reparte entre varios lotes y se registra una fila por lote.
-- **RN-06** Al vender un producto **preparado**, se descuentan los insumos de su receta vigente y de sus adiciones multiplicados por la cantidad vendida. El costo de la venta es la suma del costo de los lotes consumidos. Si el producto no tiene receta, depende de la configuración **«Exigir receta para vender»** (`exigir_receta`, apagada por defecto): apagada, se vende sin descontar inventario y con costo $0; prendida, la venta se rechaza hasta registrar la receta.
+- **RN-06** Al vender un producto **preparado**, se descuentan los insumos de su receta vigente y de sus adiciones multiplicados por la cantidad vendida. El costo de la venta es la suma del costo de los lotes consumidos. Si el producto no tiene receta, depende de la configuración **«Exigir receta para vender»** (`exigir_receta`, apagada por defecto): apagada, se vende sin descontar inventario y con costo $0 (o con su costo aproximado, si lo tiene); prendida, la venta se rechaza hasta registrar la receta. Un producto o una adición puede tener un **costo aproximado** por unidad y elegir cuál entra a las cuentas («Según la receta» o «Aproximado»); el aproximado se usa si se eligió o si no hay receta ni lotes, y nunca cambia qué insumos salen del inventario.
 - **RN-07** Al registrar una **producción por lote**, se descuentan los insumos de la receta según la cantidad producida. Se crea un lote del producto terminado con costo unitario igual al costo total consumido dividido entre las unidades producidas.
 - **RN-08** Al vender un producto **por lote**, se descuentan unidades del lote terminado más antiguo (PEPS). El costo de la venta sale de ese lote.
 - **RN-09** El stock de un ítem es la suma de cantidad_disponible de sus lotes. movimientos_inventario es la fuente de verdad, y una tarea de verificación compara ambos cada noche.
-- **RN-10** Una merma o ajuste negativo consume lotes por PEPS. Un ajuste positivo crea un lote de origen ajuste con el costo del último lote del ítem.
+- **RN-10** Una merma o ajuste negativo consume lotes por PEPS. Un ajuste positivo crea un lote de origen ajuste con el costo del último lote del ítem. Sin lotes anteriores y sin costo indicado, cuesta $0 si «Exigir costo al ingresar inventario» está apagada; prendida, el costo se tiene que indicar.
 - **RN-11** Un lote vencido queda bloqueado para venta y producción hasta que se registre como merma.
 - **RN-12** La anulación de una venta devuelve las cantidades **a los mismos lotes** de donde salieron, con su costo original.
 

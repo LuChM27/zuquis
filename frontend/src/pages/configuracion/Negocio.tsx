@@ -44,6 +44,7 @@ function FormNegocio({
   const [dias, setDias] = useState(String(config.dias_alerta_vencimiento))
   const [sinStock, setSinStock] = useState(config.permitir_venta_sin_stock)
   const [exigirReceta, setExigirReceta] = useState(config.exigir_receta)
+  const [exigirCosto, setExigirCosto] = useState(config.exigir_costo)
   const [margen, setMargen] = useState(mostrarPct(config.margen_minimo ?? '30'))
   const [topes, setTopes] = useState<Record<string, string>>(() =>
     Object.fromEntries(roles.map((r) => [r.id, mostrarPct(config.tope_descuento_por_rol[r.id] ?? '0')])),
@@ -82,6 +83,7 @@ function FormNegocio({
       dias_alerta_vencimiento: Number(dias),
       permitir_venta_sin_stock: sinStock,
       exigir_receta: exigirReceta,
+      exigir_costo: exigirCosto,
       margen_minimo: margenApi,
       tope_descuento_por_rol: topesApi,
     })
@@ -123,6 +125,12 @@ function FormNegocio({
               ayuda="Apagado, un producto sin receta se vende igual, pero no descuenta inventario y su costo queda en $0. Préndelo cuando todos los productos tengan receta."
               activo={exigirReceta}
               alCambiar={setExigirReceta}
+            />
+            <Interruptor
+              etiqueta="Exigir costo al ingresar inventario"
+              ayuda="Apagado, una compra o un ajuste se puede guardar sin costo: se usa el último costo del insumo, o $0 si nunca tuvo. Préndelo cuando quieran llevar costos reales."
+              activo={exigirCosto}
+              alCambiar={setExigirCosto}
             />
             <div>
               <Campo

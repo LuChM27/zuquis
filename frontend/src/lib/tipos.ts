@@ -65,6 +65,7 @@ export interface Configuracion {
   permitir_venta_sin_stock: boolean
   /** Apagado: un producto preparado sin receta se vende con costo $0 y sin descontar inventario. */
   exigir_receta: boolean
+  exigir_costo: boolean
   /** Margen mínimo de las recetas en % ("30.0000"): por debajo, el costeo avisa. */
   margen_minimo: string
   impuestos: { activo: boolean; tipo: string | null; tarifa: string; precios_incluyen_impuesto: boolean }
@@ -229,12 +230,18 @@ export interface Categoria {
   activa: boolean
 }
 
+/** Qué costo entra a las cuentas: el de la receta (inventario) o el aproximado escrito. */
+export type UsarCosto = 'receta' | 'aproximado'
+
 export interface Adicion {
   id: string
   nombre: string
   precio: number
   activo: boolean
   tiene_receta: boolean
+  /** Nulos si quien lista no puede ver costos. */
+  costo_aproximado: number | null
+  usar_costo: UsarCosto | null
 }
 
 export type TipoProducto = 'preparado' | 'lote'
@@ -253,6 +260,8 @@ export interface Producto {
   modificadores: Adicion[]
   tiene_receta: boolean
   stock: string | null
+  costo_aproximado: number | null
+  usar_costo: UsarCosto | null
 }
 
 export interface CambioPrecio {
@@ -272,6 +281,7 @@ export interface Receta {
 }
 
 export interface CostoReceta {
+  costo_usado: UsarCosto
   receta_id: string
   version: number
   rendimiento: string

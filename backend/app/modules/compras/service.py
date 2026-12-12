@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -22,11 +23,12 @@ from app.modules.compras.schemas import (
     ProveedorEditar,
     ProveedorSalida,
 )
+from app.modules.configuracion import service as configuracion
 from app.modules.configuracion.models import MetodoPago
 from app.modules.inventario import motor
 from app.modules.inventario.models import Insumo, Presentacion
 from app.modules.inventario.service import convertir
-from app.shared.dinero import dividir_costo, sumar_pesos
+from app.shared.dinero import costo_linea, dividir_costo, sumar_pesos
 from app.shared.errores import Conflicto, ErrorNegocio, NoEncontrado
 from app.shared.fechas import ahora, hoy
 from app.shared.listas import buscar, ordenar
@@ -133,6 +135,29 @@ def obtener_compra(
     return compra
 
 
+def _costo_de_linea(
+    db: Session,
+    ctx: Contexto,
+    costo_total: int | None,
+    insumo: Insumo,
+    cantidad_base: Decimal,
+    exigir_costo: bool,
+) -> int:
+    """Spec 2026-12-12, §3: sin costo escrito, el último costo del insumo × la cantidad, o $0;
+    con «Exigir costo al ingresar inventario» prendido, el costo es obligatorio."""
+    if costo_total is not None:
+        return costo_total
+    if exigir_costo:
+        raise ErrorNegocio(
+            "COSTO_REQUERIDO",
+            "Escribe lo que costó.",
+            {"insumo_id": str(insumo.id), "insumo": insumo.nombre},
+            status=422,
+        )
+    ultimo = motor.ultimo_costo(db, ctx.sede_id, "insumo", insumo.id)
+    return costo_linea(cantidad_base, ultimo) if ultimo is not None else 0
+
+
 def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
     """Una transacción: cada línea convierte a unidad base, calcula su costo unitario y crea
     su lote. Si una línea falla, no queda nada registrado."""
@@ -148,10 +173,14 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
         soporte_url=datos.soporte_url,
         estado_pago=datos.estado_pago,
         fecha_limite_pago=datos.fecha_limite_pago,
-        total=sumar_pesos([i.costo_total for i in datos.items]),
+        total=0,
     )
     db.add(compra)
     db.flush()
+    exigir_costo = configuracion.valor(db, ctx.sede_id, "exigir_costo")
+    # Lo que se debe o se paga es solo lo escrito: un costo estimado vale para el lote, pero no
+    # saca plata de la caja ni crea una deuda con el proveedor.
+    escritos = []
     for orden, linea in enumerate(datos.items):
         insumo = db.get(Insumo, linea.insumo_id)
         if insumo is None or insumo.sede_id != ctx.sede_id or not insumo.activo:
@@ -166,7 +195,11 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
             ):
                 raise NoEncontrado("la presentación", linea.presentacion_id)
         cantidad_base = convertir(linea.cantidad, presentacion)
-        costo_unitario = dividir_costo(linea.costo_total, cantidad_base)
+        costo_total = _costo_de_linea(
+            db, ctx, linea.costo_total, insumo, cantidad_base, exigir_costo
+        )
+        escritos.append(linea.costo_total or 0)
+        costo_unitario = dividir_costo(costo_total, cantidad_base)
         lote = motor.crear_lote(
             db,
             ctx,
@@ -189,13 +222,17 @@ def crear_compra(db: Session, ctx: Contexto, datos: CompraCrear) -> Compra:
                 presentacion_id=presentacion.id if presentacion else None,
                 cantidad=linea.cantidad,
                 cantidad_base=cantidad_base,
-                costo_total=linea.costo_total,
+                costo_total=costo_total,
                 costo_unitario=costo_unitario,
                 fecha_vencimiento=linea.fecha_vencimiento,
                 lote_id=lote.id,
                 orden=orden,
             )
         )
+    compra.total = sumar_pesos(escritos)
+    if compra.total == 0 and compra.estado_pago == "por_pagar":
+        # En $0 no hay nada que pagar; abierta, ningún pago la cerraría (monto > 0).
+        compra.estado_pago = "pagada"
     if metodo and compra.total > 0:
         pago = PagoCompra(
             id=uuid.uuid4(),

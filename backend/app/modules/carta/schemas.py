@@ -9,6 +9,8 @@ from app.shared.dinero import Cantidad, CostoUnitario, Pesos
 from app.shared.esquemas import EdicionParcial
 
 TipoProducto = Literal["preparado", "lote"]
+# Qué costo entra a las cuentas de un producto o una adición (spec 2026-12-12, §2).
+UsarCosto = Literal["receta", "aproximado"]
 
 
 class CategoriaCrear(BaseModel):
@@ -37,14 +39,20 @@ class CategoriaSalida(BaseModel):
 class ModificadorCrear(BaseModel):
     nombre: str = Field(min_length=2, max_length=80)
     precio: Pesos = Field(ge=0)
+    costo_aproximado: Pesos | None = Field(
+        default=None, ge=0, description="Costo de una unidad, si no hay receta con costos"
+    )
+    usar_costo: UsarCosto = "receta"
 
 
 class ModificadorEditar(EdicionParcial):
-    NO_NULOS = ("nombre", "precio", "activo")
+    NO_NULOS = ("nombre", "precio", "activo", "usar_costo")
 
     nombre: str | None = Field(default=None, min_length=2, max_length=80)
     precio: Pesos | None = Field(default=None, ge=0)
     activo: bool | None = None
+    costo_aproximado: Pesos | None = Field(default=None, ge=0)
+    usar_costo: UsarCosto | None = None
 
 
 class ModificadorSalida(BaseModel):
@@ -52,6 +60,9 @@ class ModificadorSalida(BaseModel):
     nombre: str
     precio: int
     activo: bool
+    # Nulos para quien no puede ver costos (la caja también lista la carta).
+    costo_aproximado: int | None = None
+    usar_costo: UsarCosto | None = None
     tiene_receta: bool = False
 
 
@@ -64,10 +75,23 @@ class ProductoCrear(BaseModel):
     stock_minimo: Cantidad = Field(default=Decimal(0), ge=0)
     dias_vida_util: int | None = Field(default=None, ge=0, le=365)
     modificador_ids: list[uuid.UUID] = Field(default_factory=list)
+    costo_aproximado: Pesos | None = Field(
+        default=None, ge=0, description="Costo de una unidad, si no hay receta con costos"
+    )
+    usar_costo: UsarCosto = "receta"
 
 
 class ProductoEditar(EdicionParcial):
-    NO_NULOS = ("categoria_id", "nombre", "tipo", "precio", "disponible", "activo", "stock_minimo")
+    NO_NULOS = (
+        "categoria_id",
+        "nombre",
+        "tipo",
+        "precio",
+        "disponible",
+        "activo",
+        "stock_minimo",
+        "usar_costo",
+    )
 
     categoria_id: uuid.UUID | None = None
     nombre: str | None = Field(default=None, min_length=2, max_length=120)
@@ -79,6 +103,8 @@ class ProductoEditar(EdicionParcial):
     stock_minimo: Cantidad | None = Field(default=None, ge=0)
     dias_vida_util: int | None = Field(default=None, ge=0, le=365)
     modificador_ids: list[uuid.UUID] | None = None
+    costo_aproximado: Pesos | None = Field(default=None, ge=0)
+    usar_costo: UsarCosto | None = None
 
 
 class ProductoSalida(BaseModel):
@@ -92,6 +118,8 @@ class ProductoSalida(BaseModel):
     activo: bool
     stock_minimo: Cantidad
     dias_vida_util: int | None
+    costo_aproximado: int | None = None
+    usar_costo: UsarCosto | None = None
     modificadores: list[ModificadorSalida]
     tiene_receta: bool = False
     stock: Cantidad | None = Field(default=None, description="Unidades en vitrina (tipo lote)")
@@ -146,6 +174,9 @@ class CostoSalida(BaseModel):
     """Costo teórico con el último costo de compra (RF-07). Es una referencia para fijar
     precios; el costo real sale por PEPS."""
 
+    costo_usado: UsarCosto = Field(
+        description="Qué costo entra a las cuentas: el de la receta o el aproximado elegido"
+    )
     receta_id: uuid.UUID
     version: int
     rendimiento: Cantidad
@@ -153,7 +184,7 @@ class CostoSalida(BaseModel):
     completo: bool = Field(description="False si algún insumo nunca se ha comprado")
     costo_receta: int
     costo_unitario: CostoUnitario
-    costo_por_unidad: int
+    costo_por_unidad: int = Field(description="El costo que se usa: receta o aproximado")
     precio: int
     margen: int
     margen_porcentaje: Cantidad | None = Field(description="Margen sobre el precio, en %")
