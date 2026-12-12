@@ -3,6 +3,7 @@ import { useSesion } from '../../auth/contexto'
 import { Aviso, Pildoras } from '../../components/formulario'
 import { EncabezadoPagina } from '../../components/ui'
 import { Celulares } from './Celulares'
+import { Importar } from './Importar'
 import { Impresora } from './Impresora'
 import { MetodosPago } from './MetodosPago'
 import { Negocio } from './Negocio'
@@ -10,7 +11,7 @@ import { Roles } from './Roles'
 import { Sedes } from './Sedes'
 import { Usuarios } from './Usuarios'
 
-type Seccion = 'usuarios' | 'roles' | 'metodos' | 'sedes' | 'negocio' | 'impresora' | 'celulares'
+type Seccion = 'usuarios' | 'roles' | 'metodos' | 'sedes' | 'negocio' | 'importar' | 'impresora' | 'celulares'
 
 type Grupo = 'personas' | 'negocio' | 'equipos'
 
@@ -20,6 +21,7 @@ const SECCIONES: { valor: Seccion; texto: string; permisos: string[]; grupo: Gru
   { valor: 'negocio', texto: 'Negocio', permisos: ['config.editar'], grupo: 'negocio' },
   { valor: 'sedes', texto: 'Sedes', permisos: ['config.editar'], grupo: 'negocio' },
   { valor: 'metodos', texto: 'Métodos de pago', permisos: ['config.editar'], grupo: 'negocio' },
+  { valor: 'importar', texto: 'Importar datos', permisos: ['config.editar'], grupo: 'negocio' },
   { valor: 'impresora', texto: 'Impresora', permisos: ['config.editar'], grupo: 'equipos' },
   // Quien abre la caja conecta celulares (antes lo hacía desde la tarjeta de usuario).
   { valor: 'celulares', texto: 'Celulares', permisos: ['config.editar', 'caja.abrir'], grupo: 'equipos' },
@@ -68,6 +70,7 @@ export function Configuracion() {
       {actual.valor === 'metodos' && <MetodosPago />}
       {actual.valor === 'sedes' && <Sedes />}
       {actual.valor === 'negocio' && <Negocio />}
+      {actual.valor === 'importar' && <Importar />}
       {actual.valor === 'impresora' && <Impresora />}
       {actual.valor === 'celulares' && <Celulares />}
     </>

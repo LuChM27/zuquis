@@ -21,6 +21,8 @@ los celulares del equipo.
   con liquidación al domiciliario.
 - **Reportes:** dashboard de inicio, reportes por rango de fechas, exportación a Excel y PDF y
   reporte PUC para el contador.
+- **Importar desde Excel:** carga inicial o masiva de categorías, productos, adiciones, insumos,
+  recetas, clientes y proveedores con una plantilla descargable, con resumen antes de guardar.
 - **Impresión:** tickets, cierres y comandas en la impresora POS por USB, con un programa de
   impresión que corre en el PC (también para impresoras sin cuchilla).
 - **Celulares:** entran con un código QR desde la red del local o, con el túnel de Cloudflare,

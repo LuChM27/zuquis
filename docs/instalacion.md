@@ -69,6 +69,15 @@ ingresar de nuevo en cada celular.
 Menú Inicio → **Zuqui's - Conectar impresora**. Pide permisos de administrador, muestra las
 impresoras de Windows y conecta la que elijas. Luego prueba desde Configuración → Impresora.
 
+### Cargar datos desde Excel
+
+Para no escribir la carta, los insumos o los clientes uno por uno: **Configuración → Negocio y
+sedes → Importar datos**. Ahí se descarga la plantilla (`plantilla-zuquis.xlsx`), se llena una
+hoja por tipo de dato y se sube. Antes de guardar se muestra cuánto se crea, cuánto se actualiza y
+los errores por hoja y fila; con un solo error no se guarda nada. Nunca se borra nada y se puede
+subir el mismo archivo otra vez sin duplicar. El stock no se importa: se ingresa después con
+compras o ajustes. Necesita el permiso «Editar configuración».
+
 ## Actualizar a una versión nueva
 
 Cuando hay una versión nueva, el administrador ve el aviso **«Hay una versión nueva»** en la barra
