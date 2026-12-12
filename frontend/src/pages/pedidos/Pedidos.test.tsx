@@ -83,15 +83,21 @@ describe('Pedidos', () => {
     expect(within(tarjeta).getByText(/Comanda 1 · Preparando/)).toBeInTheDocument()
   })
 
-  it('quitar pide motivo y destino y lo manda como merma', async () => {
+  it('quitar pide motivo y cuánto se perdió de cada insumo', async () => {
+    RESPUESTAS['/api/v1/pedidos/ped1/items/i2/consumo'] = [
+      { tipo_item: 'insumo', item_id: 'jarabe', nombre: 'Jarabe', unidad: 'ml', cantidad: '50.0000', costo_total: 1500 },
+    ]
     montar(<Pedidos />, '/pedidos?abierto=ped1')
     await userEvent.click(await screen.findByRole('button', { name: 'Quitar Soda frutos rojos' }))
     const dialogo = await screen.findByRole('dialog')
     await userEvent.type(within(dialogo).getByLabelText('Motivo'), 'Se derramó')
-    await userEvent.click(within(dialogo).getByRole('radio', { name: /Se perdió \(merma\)/ }))
+    await userEvent.click(await within(dialogo).findByRole('button', { name: 'Todo es merma' }))
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Quitar producto' }))
     await waitFor(() => expect(llamadas.some((l) => l.url.endsWith('/items/i2/quitar'))).toBe(true))
-    expect(llamadas.find((l) => l.url.endsWith('/items/i2/quitar'))?.cuerpo).toEqual({ motivo: 'Se derramó', destino: 'merma' })
+    expect(llamadas.find((l) => l.url.endsWith('/items/i2/quitar'))?.cuerpo).toEqual({
+      motivo: 'Se derramó',
+      merma: [{ tipo_item: 'insumo', item_id: 'jarabe', cantidad: '50' }],
+    })
   })
 
   it('sin permiso de vender no aparece Cobrar', async () => {

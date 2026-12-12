@@ -715,3 +715,20 @@ export interface ConteoDia {
   fecha: string
   encargos: number
 }
+
+/** Lo que salió del inventario por una operación (para decidir la merma al cancelarla). */
+export interface ConsumoFila {
+  tipo_item: 'insumo' | 'producto'
+  item_id: string
+  nombre: string
+  unidad: string
+  cantidad: string
+  costo_total: number
+}
+
+/** Cuánto de lo que salió se perdió; el resto vuelve al inventario. */
+export interface MermaEntrada {
+  tipo_item: 'insumo' | 'producto'
+  item_id: string
+  cantidad: string
+}

@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CampoDinero } from '../../components/CampoDinero'
 import { Dialogo } from '../../components/Dialogo'
+import { DestinoConsumo } from '../../components/DestinoConsumo'
 import { AreaTexto, Aviso } from '../../components/formulario'
 import { Boton } from '../../components/ui'
 import { useAvisos } from '../../components/usarAvisos'
@@ -10,7 +11,7 @@ import { api } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { pesos } from '../../lib/formato'
 import { useClaveIdempotencia } from '../../lib/idempotencia'
-import type { DecisionCancelacion, Encargo, FuenteGasto, MetodoPago } from '../../lib/tipos'
+import type { ConsumoFila, DecisionCancelacion, Encargo, FuenteGasto, MermaEntrada, MetodoPago } from '../../lib/tipos'
 import { useSesion } from '../../auth/contexto'
 import { Campo } from '../../components/ui'
 import { FUENTES } from '../gastos/fuentes'
@@ -292,6 +293,14 @@ export function DialogoCancelar({ encargo, abierto, alCerrar }: { encargo: Encar
   const parcialMal = decision === 'devuelve_parcial' && !(devuelve > 0 && devuelve < abonado)
   const sinMotivo = abonado > 0 && decision !== 'devuelve_total' && motivo.trim().length < 3
   const efectivo = metodos.data?.find((m) => m.es_efectivo)?.id ?? ''
+  // Lo que salió del inventario al pasar a producción: por defecto todo es merma (spec §1b).
+  const consumo = useQuery({
+    queryKey: ['consumo', 'encargo', encargo.id],
+    queryFn: () => api<ConsumoFila[]>(`/encargos/${encargo.id}/consumo`),
+    enabled: abierto && encargo.estado !== 'pendiente',
+  })
+  const [merma, setMerma] = useState<MermaEntrada[] | null>([])
+  const hayConsumo = (consumo.data?.length ?? 0) > 0
 
   const formulario = (
     <form
@@ -300,19 +309,21 @@ export function DialogoCancelar({ encargo, abierto, alCerrar }: { encargo: Encar
       onSubmit={(e) => {
         e.preventDefault()
         setIntento(true)
-        if (parcialMal || sinMotivo) return
-        cancelar.mutate(
-          abonado === 0
+        if (parcialMal || sinMotivo || (hayConsumo && merma === null)) return
+        cancelar.mutate({
+          ...(abonado === 0
             ? {}
             : {
                 decision,
                 monto_devuelto: decision === 'devuelve_parcial' ? devuelve : null,
                 motivo: motivo.trim() || null,
                 metodo_pago_id: devuelve > 0 ? metodo || efectivo || null : null,
-              },
-        )
+              }),
+          ...(hayConsumo ? { merma } : {}),
+        })
       }}
     >
+      {consumo.data && hayConsumo && <DestinoConsumo filas={consumo.data} inicial="merma" alCambiar={setMerma} />}
       {abonado === 0 ? (
         <p className="text-cafe-medio">Este encargo no tiene abonos: solo se cancela.</p>
       ) : (
