@@ -553,6 +553,7 @@ def crear_de_encargo(
                 bruto=costo_linea(i.cantidad, Decimal(i.precio)),
                 descuento=0,
                 descripcion=i.descripcion,
+                costo=i.costo_total or 0,
             )
         )
         # La decoración va en su propia línea, sin producto: se cobra pero no mueve inventario.
@@ -581,6 +582,9 @@ def crear_de_encargo(
         cliente_id=encargo.cliente_id,
         valor_domicilio=valor_domicilio,
         abonos_aplicados=abonado,
+        # Lo de la carta ya salió al pasar a producción; los encargos anteriores a esa regla
+        # (sin costo guardado) descuentan ahora.
+        consumir=any(i.producto_id and i.costo_total is None for i in items),
     )
     _movimientos_caja(db, ctx, venta, pagos, {"saldo_encargo": saldo, "domicilio": valor_domicilio})
     if domicilio is not None:

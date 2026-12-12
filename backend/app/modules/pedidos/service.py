@@ -7,7 +7,6 @@ consumir (ver ``ventas.crear_de_pedido``).
 
 import uuid
 from collections import defaultdict
-from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,8 +18,7 @@ from app.modules.carta.models import Modificador, Producto
 from app.modules.configuracion import service as configuracion
 from app.modules.impresion import service as impresion
 from app.modules.impresion.models import TrabajoImpresion
-from app.modules.inventario import motor
-from app.modules.inventario.models import FaltanteInventario, Merma, MovimientoInventario
+from app.modules.inventario import merma_consumo, motor
 from app.modules.pedidos import ticket
 from app.modules.pedidos.models import Comanda, Pedido, PedidoItem, PedidoItemModificador
 from app.modules.pedidos.schemas import (
@@ -36,7 +34,6 @@ from app.modules.pedidos.schemas import (
 )
 from app.modules.ventas import service as ventas
 from app.modules.ventas.schemas import ItemEntrada
-from app.shared.dinero import costo_linea
 from app.shared.errores import Conflicto, NoEncontrado, SinPermiso
 from app.shared.fechas import ahora
 
@@ -177,65 +174,20 @@ def agregar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, items: list[ItemEn
     return pedido
 
 
-def _a_merma(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem) -> None:
-    """El inventario ya salió: no se mueve otra vez. Lo que salió (y lo que faltó, al último
-    costo) queda como merma para que cuente en los reportes. El faltante sigue abierto: eso sí se
-    usó, y el próximo lote lo descuenta para que el stock cuadre con lo que hay."""
-    cantidades: dict[tuple[str, uuid.UUID], Decimal] = defaultdict(Decimal)
-    costos: dict[tuple[str, uuid.UUID], int] = defaultdict(int)
-    for m in db.scalars(
-        select(MovimientoInventario).where(
-            MovimientoInventario.referencia_tipo == REFERENCIA_ITEM,
-            MovimientoInventario.referencia_id == item.id,
-        )
-    ):
-        cantidades[(m.tipo_item, m.item_id)] -= m.cantidad
-        costos[(m.tipo_item, m.item_id)] -= m.costo_total
-    for f in db.scalars(
-        select(FaltanteInventario).where(
-            FaltanteInventario.referencia_tipo == REFERENCIA_ITEM,
-            FaltanteInventario.referencia_id == item.id,
-            FaltanteInventario.estado == "abierto",
-        )
-    ):
-        clave = (f.tipo_item, f.item_id)
-        cantidades[clave] += f.cantidad_pendiente
-        ultimo = motor.ultimo_costo(db, ctx.sede_id, f.tipo_item, f.item_id) or 0
-        costos[clave] += costo_linea(f.cantidad_pendiente, Decimal(ultimo))
-    nota = f"Pedido {pedido.numero} – {pedido.identificacion}"[:200]
-    for (tipo_item, item_id), cantidad in cantidades.items():
-        if cantidad <= 0:
-            continue
-        merma = Merma(
-            id=uuid.uuid4(),
-            sede_id=ctx.sede_id,
-            tipo_item=tipo_item,
-            item_id=item_id,
-            cantidad=cantidad,
-            motivo="pedido_cancelado",
-            nota=nota,
-            costo_total=costos[(tipo_item, item_id)],
-            usuario_id=ctx.usuario_id,
-            fecha=ahora(),
-        )
-        db.add(merma)
-        db.flush()
-        auditar(
-            db,
-            ctx,
-            "crear",
-            "mermas",
-            merma.id,
-            despues={"cantidad": str(cantidad), "motivo": merma.motivo, "nota": nota},
-        )
-
-
 def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos: Quitar) -> bool:
     """Devuelve si cocina debe enterarse: la comanda ya salió en papel y no se ha entregado."""
     if datos.destino == "inventario":
         motor.reversar(db, ctx, REFERENCIA_ITEM, item.id)
     else:
-        _a_merma(db, ctx, pedido, item)
+        referencias = [(REFERENCIA_ITEM, item.id)]
+        merma_consumo.resolver_consumo(
+            db,
+            ctx,
+            referencias,
+            merma_consumo.todo(db, referencias),
+            "pedido_cancelado",
+            f"Pedido {pedido.numero} – {pedido.identificacion}",
+        )
     item.estado = "quitado"
     item.quitado_motivo = datos.motivo
     item.quitado_destino = datos.destino
