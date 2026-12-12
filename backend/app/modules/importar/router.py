@@ -1,11 +1,15 @@
 """Importar datos maestros desde la plantilla de Excel (spec 2026-12-12, §4)."""
 
-from fastapi import APIRouter, Depends, File, UploadFile
+import hashlib
+
+from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
 from app.core.deps import Contexto, requiere
+from app.core.idempotencia import Idempotencia
+from app.modules.importar.aplicar import aplicar
 from app.modules.importar.lector import leer
 from app.modules.importar.plantilla import generar_plantilla
 from app.modules.importar.revision import revisar
@@ -51,3 +55,42 @@ async def revisar_archivo(
     """Resumen por hoja y errores por fila, sin guardar nada."""
     plan = revisar(db, ctx, leer(await _contenido(archivo)))
     return RevisionSalida(resumen=plan.resumen, errores=plan.errores)
+
+
+@router.post("/aplicar", response_model=RevisionSalida)
+async def aplicar_archivo(
+    request: Request,
+    archivo: UploadFile = File(...),
+    clave: str | None = Header(default=None, alias="Idempotency-Key", max_length=100),
+    ctx: Contexto = Depends(editor),
+    db: Session = Depends(obtener_db),
+):
+    """Revisa otra vez y, sin errores, guarda todo en una sola transacción. Con errores responde
+    422 IMPORTACION_CON_ERRORES con el resumen y los errores en `detalle`: no se guarda nada."""
+    if not (clave or "").strip():
+        raise ErrorNegocio(
+            "IDEMPOTENCIA_REQUERIDA", "Falta el encabezado Idempotency-Key.", status=400
+        )
+    contenido = await _contenido(archivo)
+    # El separador del multipart cambia en cada envío: la clave se ata al archivo, no al cuerpo
+    # (por eso no se usa la dependencia `idempotencia`, que además leería el cuerpo otra vez).
+    idem = Idempotencia(
+        clave=clave.strip(),
+        ruta=f"{request.method} {request.url.path}",
+        hash_cuerpo=hashlib.sha256(contenido).hexdigest(),
+    )
+    if (previa := idem.iniciar(db, ctx)) is not None:
+        return previa
+    plan = revisar(db, ctx, leer(contenido))
+    if plan.errores:
+        salida = RevisionSalida(resumen=plan.resumen, errores=plan.errores)
+        raise ErrorNegocio(
+            "IMPORTACION_CON_ERRORES",
+            "El archivo tiene errores: no se guardó nada.",
+            salida.model_dump(mode="json"),
+            status=422,
+        )
+    salida = RevisionSalida(resumen=aplicar(db, ctx, plan), errores=[])
+    idem.guardar(db, 200, salida)
+    db.commit()
+    return salida
