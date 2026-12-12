@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import { useMemo } from 'react'
+import { Carrusel } from '../../components/Carrusel'
 import { coincide } from '../../lib/buscar'
 import { unir } from '../../lib/clases'
 import { pesos } from '../../lib/formato'
@@ -62,11 +63,7 @@ export function Catalogo({
         </div>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Categorías"
-        className="-mx-4 mt-4 flex gap-2.5 overflow-x-auto px-4 pb-1 lg:mx-0 lg:mt-5 lg:flex-wrap lg:px-0"
-      >
+      <Carrusel etiqueta="Categorías" activo={busqueda.trim() ? null : categoria} className="-mx-4 mt-3 lg:mx-0 lg:mt-4">
         {[{ id: null, nombre: 'Todo' }, ...conProductos].map((c) => {
           const activa = !busqueda.trim() && categoria === c.id
           return (
@@ -75,6 +72,7 @@ export function Catalogo({
               type="button"
               role="tab"
               aria-selected={activa}
+              data-activo={activa}
               onClick={() => {
                 alBuscar('')
                 alElegirCategoria(c.id)
@@ -88,7 +86,7 @@ export function Catalogo({
             </button>
           )
         })}
-      </div>
+      </Carrusel>
 
       {visibles.length === 0 ? (
         <p className="mt-10 text-center text-cafe-medio">
