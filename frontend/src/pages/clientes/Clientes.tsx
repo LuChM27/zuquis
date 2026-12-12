@@ -16,7 +16,7 @@ import { FormCliente } from './FormCliente'
 
 const TAMANO = 30
 
-/** Clientes (RF-40): buscar por nombre o teléfono, ver su historial y editar sus datos. */
+/** Clientes (RF-40): buscar por nombre, teléfono, dirección, notas o número, ver su historial y editar sus datos. */
 export function Clientes() {
   const { puede } = useSesion()
   const vista = useVistaLista('clientes', { filtros: { estado: 'activos' } })
@@ -38,7 +38,7 @@ export function Clientes() {
           <div className="flex flex-wrap items-center gap-3">
             <BarraLista
               className="mb-0 min-w-0 flex-1"
-              etiqueta="Buscar por nombre o teléfono"
+              etiqueta="Nombre, teléfono, dirección o número"
               estado={vista}
               filtros={[
                 {
@@ -68,7 +68,10 @@ export function Clientes() {
               <Tabla columnas={[{ texto: 'Cliente', orden: 'nombre' }, { texto: 'Teléfono' }, { texto: 'Dirección', ocultarMovil: true }]} orden={orden} alOrdenar={vista.ordenar}>
                 {clientes.data?.items.map((c) => (
                   <FilaTabla key={c.id} seleccionada={c.id === elegido} alElegir={() => setElegido(c.id)}>
-                    <Celda className="font-medium">{c.nombre}</Celda>
+                    <Celda className="font-medium">
+                      <span className="mr-1.5 text-cafe-medio tabular-nums">#{c.numero}</span>
+                      <span>{c.nombre}</span>
+                    </Celda>
                     <Celda className="whitespace-nowrap text-cafe-medio">{telefonoLegible(c.telefono) || '—'}</Celda>
                     <Celda ocultarMovil className="text-cafe-medio">
                       {c.direccion ?? '—'}
@@ -124,7 +127,7 @@ function DetalleCliente({ id }: { id: string }) {
   const subtitulo = [telefonoLegible(c.telefono), c.direccion].filter(Boolean).join(' · ')
 
   return (
-    <PanelDetalle rotulo="Cliente" titulo={c.nombre} subtitulo={subtitulo || 'Sin teléfono ni dirección'} pie={c && <BotonBorrar tipo="clientes" id={c.id} nombre={c.nombre} />}>
+    <PanelDetalle rotulo="Cliente" titulo={`#${c.numero} ${c.nombre}`} subtitulo={subtitulo || 'Sin teléfono ni dirección'} pie={c && <BotonBorrar tipo="clientes" id={c.id} nombre={c.nombre} />}>
       {editando ? (
         <FormCliente
           cliente={c}

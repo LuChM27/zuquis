@@ -121,3 +121,45 @@ def test_vender_a_un_cliente_que_no_existe_falla(cliente, admin, carta, metodos,
         },
     )
     assert (r.status_code, r.json()["codigo"]) == (404, "NO_ENCONTRADO")
+
+
+def _buscar(cliente, admin, q):
+    r = cliente.get(f"{API}/clientes", headers=admin, params={"q": q})
+    assert r.status_code == 200, r.text
+    return [c["nombre"] for c in r.json()["items"]]
+
+
+def test_clientes_reciben_numero_consecutivo(cliente, admin):
+    numeros = [
+        post(cliente, admin, "/clientes", {"nombre": f"Persona {i}"})["numero"] for i in range(3)
+    ]
+    assert numeros == [1, 2, 3]
+
+
+def test_busca_por_direccion(cliente, admin, cliente_a):
+    post(cliente, admin, "/clientes", {"nombre": "Otra", "direccion": "Calle 80 # 12-40"})
+    assert _buscar(cliente, admin, "calle 80") == ["Otra"]
+
+
+def test_busca_por_notas(cliente, admin, cliente_a):
+    post(cliente, admin, "/clientes", {"nombre": "Otra", "notas": "Le gusta sin azúcar"})
+    assert _buscar(cliente, admin, "sin azucar") == ["Otra"]
+
+
+def test_busca_por_numero(cliente, admin):
+    for i in range(12):
+        post(cliente, admin, "/clientes", {"nombre": f"Persona {chr(ord('A') + i)}"})
+    assert _buscar(cliente, admin, "12") == ["Persona L"]
+    assert _buscar(cliente, admin, "#12") == ["Persona L"]
+    assert _buscar(cliente, admin, "# 3") == ["Persona C"]
+
+
+def test_busca_sin_tildes(cliente, admin):
+    post(cliente, admin, "/clientes", {"nombre": "Ángela Ruiz"})
+    assert _buscar(cliente, admin, "angela") == ["Ángela Ruiz"]
+    assert _buscar(cliente, admin, "ÁNGELA") == ["Ángela Ruiz"]
+
+
+@pytest.mark.parametrize("q", ["²", "#①", "١٢"])
+def test_buscar_con_digitos_raros_no_falla(cliente, admin, cliente_a, q):
+    assert _buscar(cliente, admin, q) == []

@@ -608,6 +608,7 @@ export interface ResumenVentas {
 
 export interface Cliente {
   id: string
+  numero: number
   nombre: string
   telefono: string | null
   direccion: string | null
