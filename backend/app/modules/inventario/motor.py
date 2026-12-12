@@ -237,13 +237,16 @@ def ajuste_positivo(
     item_id: uuid.UUID,
     cantidad: Decimal,
     referencia_id: uuid.UUID,
+    exigir_costo: bool,
     costo_unitario: Decimal | None = None,
     vence: date | None = None,
 ) -> Lote:
     """RN-10: lote de origen ajuste al costo del último lote del ítem. Sin lotes previos, el
-    costo se tiene que indicar (no se inventa un costo)."""
+    costo se tiene que indicar si se exige (spec 2026-12-12, §3); si no, cuesta $0."""
     if costo_unitario is None:
         costo_unitario = ultimo_costo(db, ctx.sede_id, tipo_item, item_id)
+    if costo_unitario is None and not exigir_costo:
+        costo_unitario = Decimal(0)
     if costo_unitario is None:
         raise ErrorNegocio(
             "COSTO_REQUERIDO",

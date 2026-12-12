@@ -65,6 +65,7 @@ export interface Configuracion {
   permitir_venta_sin_stock: boolean
   /** Apagado: un producto preparado sin receta se vende con costo $0 y sin descontar inventario. */
   exigir_receta: boolean
+  exigir_costo: boolean
   /** Margen mínimo de las recetas en % ("30.0000"): por debajo, el costeo avisa. */
   margen_minimo: string
   impuestos: { activo: boolean; tipo: string | null; tarifa: string; precios_incluyen_impuesto: boolean }

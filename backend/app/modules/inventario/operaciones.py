@@ -17,6 +17,7 @@ from app.core.deps import Contexto
 from app.modules.auditoria.service import auditar
 from app.modules.carta.models import Producto
 from app.modules.carta.service import obtener_producto
+from app.modules.configuracion import service as configuracion
 from app.modules.inventario import motor
 from app.modules.inventario.models import AjusteInventario, Insumo, Lote, Merma
 from app.modules.inventario.schemas import AjusteCrear, AjusteSalida, MermaCrear, MermaSalida
@@ -231,6 +232,7 @@ def registrar_ajuste(db: Session, ctx: Contexto, datos: AjusteCrear) -> AjusteIn
             cantidad=diferencia,
             referencia_id=ajuste.id,
             costo_unitario=datos.costo_unitario,
+            exigir_costo=configuracion.valor(db, ctx.sede_id, "exigir_costo"),
         )
         ajuste.costo_total = costo_linea(diferencia, lote.costo_unitario)
     db.flush()

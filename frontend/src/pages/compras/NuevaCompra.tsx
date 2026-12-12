@@ -10,7 +10,7 @@ import { api } from '../../lib/api'
 import { unir } from '../../lib/clases'
 import { dec } from '../../lib/decimal'
 import { pesos } from '../../lib/formato'
-import type { Compra, Insumo, MetodoPago, Proveedor } from '../../lib/tipos'
+import type { Compra, Configuracion, Insumo, MetodoPago, Proveedor } from '../../lib/tipos'
 import { cantidadLegible, costoPorUnidad, hoyIso } from '../../lib/unidades'
 import { mensajeDeError } from '../configuracion/acciones'
 import { leerCantidad } from '../inventario/comun'
@@ -35,6 +35,9 @@ export function NuevaCompra({ alRegistrar }: { alRegistrar: (c: Compra) => void 
   const insumos = useQuery({ queryKey: ['insumos'], queryFn: () => api<Insumo[]>('/insumos') })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Proveedor[]>('/proveedores') })
   const metodos = useQuery({ queryKey: ['metodos-pago'], queryFn: () => api<MetodoPago[]>('/metodos-pago') })
+  // «Exigir costo al ingresar inventario» (spec 2026-12-12, §3): apagado, el costo es opcional.
+  const config = useQuery({ queryKey: ['configuracion'], queryFn: () => api<Configuracion>('/configuracion') })
+  const exigirCosto = config.data?.exigir_costo === true
   const [proveedorId, setProveedorId] = useState('')
   const [fecha, setFecha] = useState(hoyIso())
   const [factura, setFactura] = useState('')
@@ -107,7 +110,7 @@ export function NuevaCompra({ alRegistrar }: { alRegistrar: (c: Compra) => void 
       if (!l.insumo_id) e[`i${l.clave}`] = 'Elige el insumo.'
       const c = leerCantidad(l.cantidad)
       if (!c || dec(c).lte(0)) e[`c${l.clave}`] = 'Escribe la cantidad.'
-      if (l.costo === null) e[`p${l.clave}`] = 'Escribe lo que costó.'
+      if (l.costo === null && exigirCosto) e[`p${l.clave}`] = 'Escribe lo que costó.'
     }
     if (usadas.length === 0) e.lineas = 'Agrega al menos un insumo.'
     if (estado === 'contado' && !metodoId) e.metodo = 'Elige con qué se pagó.'
@@ -246,8 +249,9 @@ export function NuevaCompra({ alRegistrar }: { alRegistrar: (c: Compra) => void 
                     <div>
                       <span aria-hidden className="mb-1 block text-xs font-semibold text-cafe-suave md:hidden">Costo total</span>
                       <CampoDinero
-                        etiqueta="Costo total"
+                        etiqueta={exigirCosto ? 'Costo total' : 'Costo total (opcional)'}
                         ocultarEtiqueta
+                        placeholder={exigirCosto ? undefined : 'Opcional'}
                         valor={l.costo}
                         alCambiar={(v) => cambiar(l.clave, { costo: v })}
                         error={errores[`p${l.clave}`]}
@@ -353,6 +357,9 @@ export function NuevaCompra({ alRegistrar }: { alRegistrar: (c: Compra) => void 
               <span className="text-cafe-medio">Total de la compra</span>
               <span className="font-serif text-[40px] leading-none font-semibold [font-variant-numeric:oldstyle-nums]">{pesos(total)}</span>
             </p>
+            {!exigirCosto && lineas.some((l) => l.insumo_id && l.costo === null) && (
+              <p className="text-sm text-cafe-suave">Las líneas sin costo toman el último costo del insumo, o $0 si nunca tuvo.</p>
+            )}
             {error && <Aviso>{error}</Aviso>}
             <Boton type="submit" disabled={enviando}>
               {enviando ? 'Registrando…' : 'Registrar compra'}
