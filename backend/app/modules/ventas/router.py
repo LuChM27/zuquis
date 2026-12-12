@@ -8,6 +8,8 @@ from app.core.db import obtener_db
 from app.core.deps import Contexto, requiere, requiere_alguno
 from app.core.idempotencia import Idempotencia, idempotencia
 from app.modules.configuracion import service as configuracion
+from app.modules.inventario import merma_consumo
+from app.modules.inventario.schemas import ConsumoFila
 from app.modules.ventas import comprobante, service
 from app.modules.ventas.descuentos import AutorizacionInvalida, contar_intento_fallido
 from app.modules.ventas.schemas import AnulacionEntrada, ResumenVentas, VentaCrear, VentaSalida
@@ -92,6 +94,15 @@ def ver_venta(
     return service.salida(db, service.obtener(db, ctx, venta_id))
 
 
+@router.get("/ventas/{venta_id}/consumo", response_model=list[ConsumoFila])
+def consumo_venta(
+    venta_id: uuid.UUID, ctx: Contexto = Depends(lector_ventas), db: Session = Depends(obtener_db)
+):
+    """Lo que salió del inventario con la venta, para decidir qué es merma al anularla."""
+    venta = service.obtener(db, ctx, venta_id)
+    return merma_consumo.consumo(db, ctx.sede_id, [("venta", venta.id)])
+
+
 @router.post("/ventas/{venta_id}/anular", response_model=VentaSalida)
 def anular_venta(
     venta_id: uuid.UUID,
@@ -103,7 +114,7 @@ def anular_venta(
     """Anula con motivo: devuelve inventario a sus lotes y el dinero desde la caja abierta."""
     if (previa := idem.iniciar(db, ctx)) is not None:
         return previa
-    venta = service.anular(db, ctx, venta_id, datos.motivo)
+    venta = service.anular(db, ctx, venta_id, datos.motivo, datos.merma)
     salida = service.salida(db, venta).model_dump(mode="json")
     idem.guardar(db, 200, salida)
     db.commit()

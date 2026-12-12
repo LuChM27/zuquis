@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.db import obtener_db
 from app.core.deps import Contexto, requiere, requiere_alguno
 from app.core.idempotencia import Idempotencia, idempotencia
+from app.modules.inventario import merma_consumo
+from app.modules.inventario.schemas import ConsumoFila
 from app.modules.pedidos import service
 from app.modules.pedidos.schemas import (
     AvanzarComanda,
@@ -20,6 +22,7 @@ from app.modules.pedidos.schemas import (
 from app.modules.ventas import service as ventas
 from app.modules.ventas.descuentos import AutorizacionInvalida, contar_intento_fallido
 from app.modules.ventas.schemas import VentaSalida
+from app.shared.errores import NoEncontrado
 
 router = APIRouter(tags=["Pedidos"])
 
@@ -81,6 +84,32 @@ def agregar_items(
     idem.guardar(db, 200, salida)
     db.commit()
     return salida
+
+
+@router.get("/pedidos/{pedido_id}/consumo", response_model=list[ConsumoFila])
+def consumo_pedido(
+    pedido_id: uuid.UUID,
+    ctx: Contexto = Depends(lector_pedidos),
+    db: Session = Depends(obtener_db),
+):
+    """Lo que salió del inventario por los productos activos, para cancelar el pedido."""
+    pedido = service.obtener(db, ctx, pedido_id)
+    referencias = [(service.REFERENCIA_ITEM, i.id) for i in pedido.items if i.estado == "activo"]
+    return merma_consumo.consumo(db, ctx.sede_id, referencias)
+
+
+@router.get("/pedidos/{pedido_id}/items/{item_id}/consumo", response_model=list[ConsumoFila])
+def consumo_item(
+    pedido_id: uuid.UUID,
+    item_id: uuid.UUID,
+    ctx: Contexto = Depends(lector_pedidos),
+    db: Session = Depends(obtener_db),
+):
+    """Lo que salió del inventario por un producto del pedido, para quitarlo."""
+    pedido = service.obtener(db, ctx, pedido_id)
+    if not any(i.id == item_id for i in pedido.items):
+        raise NoEncontrado("el producto del pedido", item_id)
+    return merma_consumo.consumo(db, ctx.sede_id, [(service.REFERENCIA_ITEM, item_id)])
 
 
 @router.post("/pedidos/{pedido_id}/items/{item_id}/quitar", response_model=PedidoSalida)

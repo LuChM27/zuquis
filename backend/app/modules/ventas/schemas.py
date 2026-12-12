@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.modules.domicilios.schemas import DomicilioEntrada
+from app.modules.inventario.schemas import MermaEntrada
 from app.shared.dinero import Cantidad, Pesos
 
 TipoServicio = Literal["local", "llevar", "domicilio"]
@@ -87,6 +88,10 @@ class VentaCrear(BaseModel):
 
 class AnulacionEntrada(BaseModel):
     motivo: str = Field(min_length=3, max_length=200)
+    merma: list[MermaEntrada] | None = Field(
+        default=None,
+        description="Cuánto de cada insumo se perdió; el resto vuelve. Sin lista, todo vuelve",
+    )
 
 
 class ModificadorSalida(BaseModel):

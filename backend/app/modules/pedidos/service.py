@@ -174,23 +174,31 @@ def agregar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, items: list[ItemEn
     return pedido
 
 
-def _quitar(db: Session, ctx: Contexto, pedido: Pedido, item: PedidoItem, datos: Quitar) -> bool:
-    """Devuelve si cocina debe enterarse: la comanda ya salió en papel y no se ha entregado."""
-    if datos.destino == "inventario":
-        motor.reversar(db, ctx, REFERENCIA_ITEM, item.id)
-    else:
-        referencias = [(REFERENCIA_ITEM, item.id)]
-        merma_consumo.resolver_consumo(
-            db,
-            ctx,
-            referencias,
-            merma_consumo.todo(db, referencias),
-            "pedido_cancelado",
-            f"Pedido {pedido.numero} – {pedido.identificacion}",
-        )
+def _resolver(db: Session, ctx: Contexto, pedido: Pedido, items: list[PedidoItem], datos: Quitar):
+    """Lo que salió del inventario por esos ítems: la merma indicada, o el atajo `destino`."""
+    referencias = [(REFERENCIA_ITEM, i.id) for i in items]
+    if datos.merma is None and datos.destino == "inventario":
+        for i in items:
+            motor.reversar(db, ctx, REFERENCIA_ITEM, i.id)
+        return
+    merma_consumo.resolver_consumo(
+        db,
+        ctx,
+        referencias,
+        merma_consumo.desde_entrada(datos.merma)
+        if datos.merma is not None
+        else merma_consumo.todo(db, referencias),
+        "pedido_cancelado",
+        f"Pedido {pedido.numero} – {pedido.identificacion}",
+    )
+
+
+def _quitar(db: Session, ctx: Contexto, item: PedidoItem, datos: Quitar) -> bool:
+    """Marca el ítem como quitado (el inventario ya se resolvió). Devuelve si cocina debe
+    enterarse: la comanda ya salió en papel y no se ha entregado."""
     item.estado = "quitado"
     item.quitado_motivo = datos.motivo
-    item.quitado_destino = datos.destino
+    item.quitado_destino = datos.destino_final
     item.quitado_por = ctx.usuario_id
     item.quitado_en = ahora()
     return db.get(Comanda, item.comanda_id).estado != "entregado"
@@ -219,7 +227,8 @@ def quitar_item(
         raise NoEncontrado("el producto del pedido", item_id)
     if sum(1 for i in pedido.items if i.estado == "activo") == 1:
         raise Conflicto("PEDIDO_VACIO", "Es el último producto: cancela el pedido.")
-    if _quitar(db, ctx, pedido, item, datos):
+    _resolver(db, ctx, pedido, [item], datos)
+    if _quitar(db, ctx, item, datos):
         _imprimir_anulacion(db, ctx, [item])
     db.flush()
     auditar(
@@ -232,7 +241,7 @@ def quitar_item(
             "numero": pedido.numero,
             "item": str(item.id),
             "motivo": datos.motivo,
-            "destino": datos.destino,
+            "destino": datos.destino_final,
         },
     )
     return pedido
@@ -243,11 +252,9 @@ def cancelar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, datos: Quitar) ->
     _requerir_dueno_o_vendedor(ctx, pedido)
     _requerir_abierto(pedido)
     # Un solo ANULADO con todo lo que cocina tenía pendiente del pedido.
-    avisar_cocina = [
-        item
-        for item in pedido.items
-        if item.estado == "activo" and _quitar(db, ctx, pedido, item, datos)
-    ]
+    activos = [item for item in pedido.items if item.estado == "activo"]
+    _resolver(db, ctx, pedido, activos, datos)
+    avisar_cocina = [item for item in activos if _quitar(db, ctx, item, datos)]
     _imprimir_anulacion(db, ctx, avisar_cocina)
     pedido.estado = "cancelado"
     pedido.cancelado_por = ctx.usuario_id
@@ -261,7 +268,7 @@ def cancelar(db: Session, ctx: Contexto, pedido_id: uuid.UUID, datos: Quitar) ->
         "pedidos",
         pedido.id,
         antes={"estado": "abierto"},
-        despues={"numero": pedido.numero, "motivo": datos.motivo, "destino": datos.destino},
+        despues={"numero": pedido.numero, "motivo": datos.motivo, "destino": datos.destino_final},
     )
     return pedido
 
