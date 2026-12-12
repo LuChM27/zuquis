@@ -20,6 +20,7 @@ from app.modules.borrado.documentos import (
     Conjunto,
     _caja,
     _inventario,
+    _items_encargo,
     _items_pedido,
     _lotes,
     _ref,
@@ -167,7 +168,11 @@ def borrar_documentos(db: Session, conjunto: Conjunto, libros: Libros | None = N
     # Libros de inventario: faltantes de los documentos, sus movimientos y los de sus lotes,
     # y las mermas de esos lotes. Libro de caja: lo que movieron (con sus reversos).
     fa = t("faltantes_inventario")
-    condicion = or_(_ref(fa, "venta", c.ventas), _ref(fa, "pedido_item", _items_pedido(c)))
+    condicion = or_(
+        _ref(fa, "venta", c.ventas),
+        _ref(fa, "pedido_item", _items_pedido(c)),
+        _ref(fa, "encargo_item", _items_encargo(c)),
+    )
     _borrar(db, libros, "faltantes_inventario", condicion)
     borrar_movimientos(db, libros, _inventario(c, lotes))
     _borrar(db, libros, "mermas", en(t("mermas").c.lote_id, lotes))

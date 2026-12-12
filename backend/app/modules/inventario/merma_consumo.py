@@ -76,6 +76,20 @@ def _grupos(db: Session, referencias: list[Referencia], bloquear: bool) -> dict[
     grupos: dict[Clave, _Grupo] = defaultdict(_Grupo)
     if not referencias:
         return grupos
+    # Los faltantes van primero y bloqueados, en el mismo orden que `motor._regularizar_faltantes`:
+    # si una compra los está regularizando, se espera a que termine y los movimientos que dejó
+    # con estas referencias se leen abajo (no se pierde lo que tomó del lote nuevo).
+    consulta_faltantes = (
+        select(FaltanteInventario)
+        .where(
+            _de(FaltanteInventario.referencia_tipo, FaltanteInventario.referencia_id, referencias),
+            FaltanteInventario.estado == "abierto",
+        )
+        .order_by(FaltanteInventario.creado_en, FaltanteInventario.id)
+    )
+    faltantes = db.scalars(
+        consulta_faltantes.with_for_update() if bloquear else consulta_faltantes
+    ).all()
     movimientos = db.scalars(
         select(MovimientoInventario).where(
             _de(
@@ -100,12 +114,7 @@ def _grupos(db: Session, referencias: list[Referencia], bloquear: bool) -> dict[
             salida = salidas[(m.lote_id, referencia)] = _Salida(lotes[m.lote_id], referencia)
             grupo.salidas.append(salida)
         salida.cantidad -= m.cantidad
-    for f in db.scalars(
-        select(FaltanteInventario).where(
-            _de(FaltanteInventario.referencia_tipo, FaltanteInventario.referencia_id, referencias),
-            FaltanteInventario.estado == "abierto",
-        )
-    ):
+    for f in faltantes:
         grupos[(f.tipo_item, f.item_id)].faltantes.append(f)
     for grupo in grupos.values():
         grupo.salidas = [s for s in grupo.salidas if s.cantidad > 0]
