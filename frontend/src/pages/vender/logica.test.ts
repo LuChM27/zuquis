@@ -16,6 +16,8 @@ const base: Producto = {
   modificadores: [],
   tiene_receta: true,
   stock: '12.0000',
+  costo_aproximado: null,
+  usar_costo: 'receta',
 }
 
 const metodos = [

@@ -229,12 +229,17 @@ export interface Categoria {
   activa: boolean
 }
 
+/** Qué costo entra a las cuentas: el de la receta (inventario) o el aproximado escrito. */
+export type UsarCosto = 'receta' | 'aproximado'
+
 export interface Adicion {
   id: string
   nombre: string
   precio: number
   activo: boolean
   tiene_receta: boolean
+  costo_aproximado: number | null
+  usar_costo: UsarCosto
 }
 
 export type TipoProducto = 'preparado' | 'lote'
@@ -253,6 +258,8 @@ export interface Producto {
   modificadores: Adicion[]
   tiene_receta: boolean
   stock: string | null
+  costo_aproximado: number | null
+  usar_costo: UsarCosto
 }
 
 export interface CambioPrecio {
@@ -272,6 +279,7 @@ export interface Receta {
 }
 
 export interface CostoReceta {
+  costo_usado: UsarCosto
   receta_id: string
   version: number
   rendimiento: string

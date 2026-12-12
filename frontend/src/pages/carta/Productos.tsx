@@ -11,10 +11,11 @@ import { BotonBorrar } from '../../components/BotonBorrar'
 import { api } from '../../lib/api'
 import { cantidad as textoCantidad, dec } from '../../lib/decimal'
 import { fechaCorta, hora, pesos } from '../../lib/formato'
-import type { Adicion, CambioPrecio, Categoria, Producto, TipoProducto } from '../../lib/tipos'
+import type { Adicion, CambioPrecio, Categoria, Producto, TipoProducto, UsarCosto } from '../../lib/tipos'
 import { useGuardar, useSeleccionDeEnlace } from '../configuracion/acciones'
 import { PieFormulario, TarjetaLista } from '../configuracion/comun'
 import { leerCantidad } from '../inventario/comun'
+import { CamposCosto } from './CamposCosto'
 import { IconoCategoria } from './comun'
 import { useImagen } from './utilidades'
 import { filtrarOrdenar, useVistaLista } from '../../lib/vistaLista'
@@ -243,6 +244,8 @@ function FormProducto({
   const [vida, setVida] = useState(producto?.dias_vida_util?.toString() ?? '')
   const [foto, setFoto] = useState(producto?.foto_url ?? null)
   const [mods, setMods] = useState<string[]>(producto?.modificadores.map((m) => m.id) ?? [])
+  const [costo, setCosto] = useState<number | null>(producto?.costo_aproximado ?? null)
+  const [usarCosto, setUsarCosto] = useState<UsarCosto>(producto?.usar_costo ?? 'receta')
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [guardado, setGuardado] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
@@ -296,6 +299,8 @@ function FormProducto({
       stock_minimo: tipo === 'lote' ? min : '0',
       dias_vida_util: tipo === 'lote' && vida ? Number(vida) : null,
       modificador_ids: mods,
+      costo_aproximado: costo,
+      usar_costo: usarCosto,
       ...(nuevo ? {} : { disponible, activo }),
     })
   }
@@ -357,6 +362,14 @@ function FormProducto({
         ))}
       </fieldset>
       <CampoDinero etiqueta="Precio de venta" valor={precio} alCambiar={setPrecio} error={errores.precio} />
+      <CamposCosto
+        costo={costo}
+        usar={usarCosto}
+        alCambiar={(c, u) => {
+          setCosto(c)
+          setUsarCosto(u)
+        }}
+      />
       {tipo === 'lote' && (
         <div className="grid grid-cols-2 gap-3">
           <Campo etiqueta="Mínimo en vitrina" inputMode="decimal" value={minimo} onChange={(e) => setMinimo(e.target.value)} error={errores.minimo} />

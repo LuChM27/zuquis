@@ -230,6 +230,11 @@ function Costo({ base }: { base: string }) {
           <dt className="text-cafe-medio">Costo por unidad</dt>
           <dd>{pesos(c.costo_por_unidad)}</dd>
         </div>
+        {c.costo_usado === 'aproximado' && (
+          <p className="py-1.5 text-sm text-cafe-medio">
+            Se usa el costo aproximado para las cuentas. La receta sigue descontando el inventario.
+          </p>
+        )}
         <div className="flex justify-between gap-3 py-1.5">
           <dt className="text-cafe-medio">Precio de venta</dt>
           <dd>{pesos(c.precio)}</dd>
