@@ -60,6 +60,8 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* Deslizar de lado no navega hacia atrás: ese gesto abre el menú en el celular. */
+    overscroll-behavior-x: none;
   }
   body {
     @apply bg-crema font-sans text-cafe antialiased;
